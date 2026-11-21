@@ -113,32 +113,42 @@ export function guideRectFor(mode: ScanMode, viewW: number, viewH: number): Rect
   return { x: (viewW - width) / 2, y: (viewH - height) / 2, width, height };
 }
 
-/**
- * Ekrandaki çerçeveyi videonun KENDİ piksel koordinatlarına çevirir.
- *
- * Video `object-cover` ile çizildiği için görüntü alanı doldurmak üzere büyütülüp
- * taşan kenarları eşit olarak kırpılıyor; ekrandaki bir dikdörtgen bu yüzden
- * doğrudan video pikseline karşılık gelmiyor. Ölçek `max(...)`, ofset ise taşan
- * payın yarısı. Sonuç video sınırlarına kırpılır — aksi hâlde `drawImage` boş
- * (siyah) alan çizerdi.
- */
+type PreviewFit = "cover" | "contain";
+
+/** The full video rectangle in stage coordinates, including any overflow. */
+export function previewRectFor(
+  videoW: number,
+  videoH: number,
+  viewW: number,
+  viewH: number,
+  fit: PreviewFit,
+): (Rect & { scale: number }) | null {
+  if (videoW <= 0 || videoH <= 0 || viewW <= 0 || viewH <= 0) return null;
+  const scale = fit === "contain"
+    ? Math.min(viewW / videoW, viewH / videoH)
+    : Math.max(viewW / videoW, viewH / videoH);
+  const width = videoW * scale;
+  const height = videoH * scale;
+  return { x: (viewW - width) / 2, y: (viewH - height) / 2, width, height, scale };
+}
+
+/** Map the on-screen guide to source video pixels. */
 export function cropRectFor(
   videoW: number,
   videoH: number,
   viewW: number,
   viewH: number,
   guide: Rect,
+  fit: PreviewFit = "cover",
 ): Rect {
-  if (videoW <= 0 || videoH <= 0 || viewW <= 0 || viewH <= 0) {
+  const preview = previewRectFor(videoW, videoH, viewW, viewH, fit);
+  if (!preview) {
     return { x: 0, y: 0, width: Math.max(1, videoW), height: Math.max(1, videoH) };
   }
 
-  const scale = Math.max(viewW / videoW, viewH / videoH);
-  const offsetX = (videoW * scale - viewW) / 2;
-  const offsetY = (videoH * scale - viewH) / 2;
-
-  const x = clamp((guide.x + offsetX) / scale, 0, Math.max(0, videoW - 1));
-  const y = clamp((guide.y + offsetY) / scale, 0, Math.max(0, videoH - 1));
+  const { scale } = preview;
+  const x = clamp((guide.x - preview.x) / scale, 0, Math.max(0, videoW - 1));
+  const y = clamp((guide.y - preview.y) / scale, 0, Math.max(0, videoH - 1));
   const width = clamp(guide.width / scale, 1, videoW - x);
   const height = clamp(guide.height / scale, 1, videoH - y);
 
@@ -173,6 +183,8 @@ const LABEL_BACK_RE = /back|rear|environment|arka/i;
 // i18n-exempt: cihaz ETİKETİ eşlemesi (yardımcı lens adları)
 const LABEL_AUX_RE =
   /ultra|wide[-\s]?angle|telephoto|\btele\b|zoom|depth|macro|monochrome|infrared|\bir\b/i;
+const LABEL_EXPLICIT_AUX_RE = /ultra|telephoto|\btele\b|macro|depth|monochrome|infrared/i;
+const LABEL_PRIMARY_REAR_RE = /\b(?:main|primary)\b|^(?:back|rear) camera$/i;
 
 /** `camera2 3, facing back` → 3; indeks yoksa Infinity (iOS, masaüstü). */
 function camera2Index(label: string): number {
@@ -240,6 +252,7 @@ export interface CameraPickInput {
   facing: CameraFacing;
   devices: CameraDeviceLike[] | null;
   settings: CameraSettingsLike | null;
+  keepMatchingRear?: boolean;
 }
 
 export type CameraDecisionKind = "keep" | "retry-device" | "retry-facing";
@@ -296,7 +309,12 @@ export function measuredFacing(
  *   • ölçülemedi → hedef lens biliniyorsa ona geç, bilinmiyorsa sert yön isteği.
  * Çağıran lens geçişini ve gerekirse bir sert yön isteğini sınırlı dener.
  */
-export function resolveCameraPick({ facing, devices, settings }: CameraPickInput): CameraDecision {
+export function resolveCameraPick({
+  facing,
+  devices,
+  settings,
+  keepMatchingRear,
+}: CameraPickInput): CameraDecision {
   const wanted = devices ? pickCameraDeviceId(devices, facing) : null;
   const actual = measuredFacing(settings, devices);
   const current = settings?.deviceId ?? null;
@@ -305,7 +323,7 @@ export function resolveCameraPick({ facing, devices, settings }: CameraPickInput
     const known = current;
     // Yön aynı olması yetmez: ultra-geniş/telefoto/derinlik de "environment"
     // döner. Hedef lens biliniyorsa ve mevcut lens ondan farklıysa ana lense geç.
-    if (wanted && current && wanted !== current) {
+    if (!(keepMatchingRear && facing === "environment") && wanted && current && wanted !== current) {
       return {
         kind: "retry-device",
         deviceId: wanted,
@@ -333,6 +351,30 @@ export function resolveCameraPick({ facing, devices, settings }: CameraPickInput
     return { kind: "keep", deviceId: wanted, reason: "unverified-but-picked", actualFacing: null };
   }
   return { kind: "retry-facing", deviceId: null, reason: "unverified-no-device", actualFacing: null };
+}
+
+function resolveAndroidRearCamera(
+  settings: CameraSettingsLike | null,
+  devices: CameraDeviceLike[] | null,
+  preferred: string | undefined,
+  isAuxiliary: boolean,
+): CameraDecision {
+  const actualFacing = measuredFacing(settings, devices);
+  if (preferred && actualFacing === null) {
+    // The exact request for the previously verified lens succeeded.
+    return { kind: "keep", deviceId: preferred, reason: "unverified-but-picked", actualFacing };
+  }
+  if (isAuxiliary && actualFacing === "environment") {
+    const primary = devices?.find(({ kind, label, deviceId }) =>
+      kind === "videoinput" && deviceId && deviceId !== settings?.deviceId &&
+      LABEL_BACK_RE.test(label) && LABEL_PRIMARY_REAR_RE.test(label.trim()) &&
+      !LABEL_EXPLICIT_AUX_RE.test(label),
+    );
+    if (primary) {
+      return { kind: "retry-device", deviceId: primary.deviceId, reason: "auxiliary-lens", actualFacing };
+    }
+  }
+  return resolveCameraPick({ facing: "environment", settings, devices, keepMatchingRear: true });
 }
 
 /**
@@ -395,6 +437,79 @@ export interface UseCameraStreamOptions {
   /** Başlangıç yönü. Varsayılan `"environment"`: barkod/etiket/yemek çekimi
    *  arkaya bakan kamerayı ister. */
   facing?: CameraFacing;
+  androidStandalone?: boolean;
+}
+
+// An origin-local override for a rear camera verified against the device's 1× view.
+const ANDROID_REAR_CAMERA_KEY = "nutrimind:android-rear-camera";
+
+function preferredAndroidRearCamera(): string | undefined {
+  try {
+    return window.localStorage?.getItem(ANDROID_REAR_CAMERA_KEY) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function forgetAndroidRearCamera(deviceId: string) {
+  try {
+    if (preferredAndroidRearCamera() === deviceId) window.localStorage.removeItem(ANDROID_REAR_CAMERA_KEY);
+  } catch {
+    // Storage can be blocked independently of camera permission.
+  }
+}
+
+function playToFirstFrame(
+  video: HTMLVideoElement,
+  onFrame: () => void,
+  onFailure: (note: string) => void,
+): () => void {
+  const supportsFrameCallback = typeof video.requestVideoFrameCallback === "function";
+  let frameRequest: number | undefined;
+  let finished = false;
+
+  const cleanup = () => {
+    if (finished) return;
+    finished = true;
+    window.clearTimeout(timeout);
+    if (frameRequest !== undefined) video.cancelVideoFrameCallback?.(frameRequest);
+    if (!supportsFrameCallback) {
+      video.removeEventListener("playing", checkPlayable);
+      video.removeEventListener("loadeddata", checkPlayable);
+    }
+  };
+  const acceptFrame = () => {
+    if (finished) return;
+    cleanup();
+    onFrame();
+  };
+  const checkPlayable = () => {
+    if (!supportsFrameCallback && !video.paused && video.readyState >= 2
+      && video.videoWidth > 0 && video.videoHeight > 0) {
+      acceptFrame();
+    }
+  };
+  const fail = (note: string) => {
+    if (finished) return;
+    cleanup();
+    onFailure(note);
+  };
+  const timeout = window.setTimeout(() => fail("first-frame-timeout"), 3000);
+  if (supportsFrameCallback) {
+    frameRequest = video.requestVideoFrameCallback(() => {
+      frameRequest = undefined;
+      acceptFrame();
+    });
+  } else {
+    video.addEventListener("playing", checkPlayable);
+    video.addEventListener("loadeddata", checkPlayable);
+  }
+  try {
+    void video.play().then(checkPlayable, (e: unknown) => fail(truncateNote(e)));
+  } catch (e) {
+    fail(truncateNote(e));
+  }
+  return cleanup;
 }
 
 /**
@@ -406,21 +521,32 @@ export function useCameraStream(
   active: boolean,
   options: UseCameraStreamOptions = {},
 ): UseCameraStreamResult {
+  const androidStandalone = options.androidStandalone === true;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const initialFacing = options.facing ?? "environment";
   const [facing, setFacing] = useState<CameraFacing>(initialFacing);
-  const retry = useCallback(() => setAttempt((a) => a + 1), []);
+  const retry = useCallback(() => {
+    // Mount the video in the same render that schedules the next acquisition.
+    if (androidStandalone) setError(null);
+    setAttempt((a) => a + 1);
+  }, [androidStandalone]);
   /** Yön başına ÇÖZÜLMÜŞ lens: ilk açılışta bir kez "yanlış lens mi?" bedelini
    *  ödüyoruz, sonraki açılışlar doğrudan doğru lensin `deviceId`'siyle başlar
    *  (kamera her açılışta iki kez durdurulup başlatılmaz). Geçersiz kalırsa
    *  istek hata verir ve girdi silinip akış sıfırdan çözülür. */
   const resolvedRef = useRef<Partial<Record<CameraFacing, string>>>({});
+  const releaseAndroidPreview = useRef<(() => void) | null>(null);
   const switchCamera = useCallback(() => {
+    if (androidStandalone) {
+      releaseAndroidPreview.current?.();
+      setReady(false);
+      retry();
+    }
     setFacing((f) => (f === "environment" ? "user" : "environment"));
-  }, []);
+  }, [androidStandalone, retry]);
   // Sayfa gizlenince async başlatma zinciri de abortsun: `stopped` gibi senkron
   // okunan bir bayrak — state olsa zincir yarıştan önce yeni değeri göremez.
   const hiddenRef = useRef(false);
@@ -438,9 +564,11 @@ export function useCameraStream(
 
     let stopped = false;
     let stream: MediaStream | null = null;
+    let cancelFirstFrame: (() => void) | undefined;
 
     const release = () => {
       stopped = true;
+      cancelFirstFrame?.();
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
       if (videoRef.current) videoRef.current.srcObject = null;
@@ -463,6 +591,9 @@ export function useCameraStream(
     });
 
     if (stopped || hiddenRef.current) return;
+    if (androidStandalone) releaseAndroidPreview.current = release;
+    const startedAt = androidStandalone ? performance.now() : 0;
+    const keepMatchingRear = androidStandalone && facing === "environment";
 
     const devicesNow = async (): Promise<CameraDeviceLike[] | null> => {
       try {
@@ -510,12 +641,18 @@ export function useCameraStream(
 
     void (async () => {
       try {
-        const cached = resolvedRef.current[facing];
+        let preferred = keepMatchingRear ? preferredAndroidRearCamera() : undefined;
+        const cached = preferred ?? resolvedRef.current[facing];
         try {
           stream = await acquire(cached ? byDevice(cached) : byFacing(facing));
         } catch (e) {
           if (stopped || hiddenRef.current) return;
           if (!cached) throw e;
+          if (androidStandalone && (e as Error)?.name === "NotAllowedError") throw e;
+          if (preferred && ["NotFoundError", "OverconstrainedError"].includes((e as Error)?.name)) {
+            forgetAndroidRearCamera(preferred);
+          }
+          preferred = undefined;
           // Önbellekteki lens artık yok/değişmiş: girdiyi at, sıfırdan çöz.
           delete resolvedRef.current[facing];
           stream = await acquire(byFacing(facing));
@@ -528,18 +665,28 @@ export function useCameraStream(
 
         // İlk akış izni alır (etiketler ancak bundan sonra dolar), ardından
         // "gerçekten doğru lens mi?" sorusu ÖLÇÜLEREK cevaplanır.
-        devices = await devicesNow();
+        const isAuxiliary = keepMatchingRear && !preferred &&
+          LABEL_EXPLICIT_AUX_RE.test(stream.getVideoTracks()[0]?.label ?? "");
+        if (!keepMatchingRear || isAuxiliary || settingsOf(stream)?.facingMode !== "environment") {
+          devices = await devicesNow();
+        }
+        if (androidStandalone && (stopped || hiddenRef.current)) return;
         let settings = settingsOf(stream);
-        const decision = resolveCameraPick({ facing, devices, settings });
-        cameraDiag.record({
-          facing,
-          attempt: requestAttempt,
-          requested: describeConstraints(used),
-          result: decision.kind === "keep" ? "ok" : "retry",
-          got: summarizeSettings(settings),
-          devices: summarizeDevices(devices),
-          note: decision.reason,
-        });
+        const decision = keepMatchingRear
+          ? resolveAndroidRearCamera(settings, devices, preferred, isAuxiliary)
+          : resolveCameraPick({ facing, devices, settings });
+        if (preferred && decision.actualFacing === "user") forgetAndroidRearCamera(preferred);
+        if (!androidStandalone || decision.kind !== "keep") {
+          cameraDiag.record({
+            facing,
+            attempt: requestAttempt,
+            requested: describeConstraints(used),
+            result: decision.kind === "keep" ? "ok" : "retry",
+            got: summarizeSettings(settings),
+            devices: summarizeDevices(devices),
+            note: decision.reason,
+          });
+        }
         if (decision.kind === "keep" && decision.deviceId) {
           resolvedRef.current[facing] = decision.deviceId;
         }
@@ -568,7 +715,7 @@ export function useCameraStream(
           devices = await devicesNow();
           settings = settingsOf(stream);
           const settled = measuredFacing(settings, devices);
-          const finalPick = resolveCameraPick({ facing, devices, settings });
+          const finalPick = resolveCameraPick({ facing, devices, settings, keepMatchingRear });
           if (finalPick.deviceId && finalPick.kind === "keep") {
             resolvedRef.current[facing] = finalPick.deviceId;
           }
@@ -602,7 +749,7 @@ export function useCameraStream(
           }
           devices = await devicesNow();
           settings = settingsOf(stream);
-          const finalPick = resolveCameraPick({ facing, devices, settings });
+          const finalPick = resolveCameraPick({ facing, devices, settings, keepMatchingRear });
           if (finalPick.kind === "keep" && finalPick.deviceId) {
             resolvedRef.current[facing] = finalPick.deviceId;
           }
@@ -622,6 +769,58 @@ export function useCameraStream(
         const active = stream;
         if (stopped || hiddenRef.current || !active) {
           active?.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        if (androidStandalone) {
+          const video = videoRef.current;
+          if (!video) {
+            release();
+            return;
+          }
+          const track = active.getVideoTracks()[0];
+          const current = () => !stopped && !hiddenRef.current && video.srcObject === active;
+          const record = {
+            facing, attempt: requestAttempt, requested: describeConstraints(used),
+            got: summarizeSettings(settings), devices: summarizeDevices(devices),
+          };
+          video.srcObject = active;
+          cancelFirstFrame = playToFirstFrame(video, () => {
+            if (!current()) return;
+            setReady(true);
+            const firstFrameMs = Math.round(performance.now() - startedAt);
+            const actual = measuredFacing(settings, devices);
+            const zoom = (track?.getSettings?.() as { zoom?: number } | undefined)?.zoom;
+            const zoomRange = (track?.getCapabilities?.() as {
+              zoom?: { min?: number; max?: number };
+            } | undefined)?.zoom;
+            cameraDiag.record({
+              ...record, result: actual === facing ? "ok" : "unverified",
+              note: actual === facing ? "verified" : "unverified",
+              preview: {
+                firstFrameMs, stageWidth: video.clientWidth, stageHeight: video.clientHeight,
+                videoWidth: video.videoWidth, videoHeight: video.videoHeight,
+                zoom, zoomMin: zoomRange?.min, zoomMax: zoomRange?.max,
+              },
+            });
+          }, (note) => {
+            if (!current()) return;
+            cameraDiag.record({ ...record, result: "failed", note });
+            release();
+            setError(i18n.t("camera.errNotStarted"));
+          });
+          // Keep the current resolution and start autofocus independently of playback.
+          if (track && !stopped) {
+            try {
+              const constraints = track.getConstraints?.() ?? {};
+              void track.applyConstraints({
+                ...constraints,
+                advanced: [...(constraints.advanced ?? []), { focusMode: "continuous" } as MediaTrackConstraintSet],
+              }).catch(() => {});
+            } catch {
+              // Unsupported focus controls must not interrupt the preview.
+            }
+          }
           return;
         }
 
@@ -697,12 +896,13 @@ export function useCameraStream(
     })();
 
     return () => {
+      if (androidStandalone) releaseAndroidPreview.current = null;
       setReady(false);
       release();
     };
     // `attempt` bilerek bağımlılıkta: "tekrar dene" tam olarak bu efekti yeniden kurar.
     // `facing` de öyle: çift dokunuş yönü değiştirir, akış yeniden kurulur.
-  }, [active, attempt, facing]);
+  }, [active, androidStandalone, attempt, facing]);
 
   // Sayfa arka plana alınınca kamerayı durdur, geri gelince yeniden başlat.
   // Mobilde uygulama değiştirince kamera LED'inin yanık kalmasını önler.
@@ -715,9 +915,13 @@ export function useCameraStream(
         // başlatma zinciri de (getUserMedia in-flight ise) bir sonraki koruma
         // noktasında abort eder — "LED yanık kaldı" hatasının kaçan penceresi.
         hiddenRef.current = true;
-        const stream = videoRef.current?.srcObject as MediaStream | null;
-        stream?.getTracks().forEach((t) => t.stop());
-        if (videoRef.current) videoRef.current.srcObject = null;
+        if (releaseAndroidPreview.current) {
+          releaseAndroidPreview.current();
+        } else {
+          const stream = videoRef.current?.srcObject as MediaStream | null;
+          stream?.getTracks().forEach((t) => t.stop());
+          if (videoRef.current) videoRef.current.srcObject = null;
+        }
         setReady(false);
       } else {
         hiddenRef.current = false;
@@ -738,6 +942,7 @@ export interface UseBarcodeDetectionOptions {
   videoRef: MutableRefObject<HTMLVideoElement | null>;
   active: boolean;
   onDetected: (barcode: string) => void;
+  discardStaleFrames?: boolean;
 }
 
 /**
@@ -763,6 +968,7 @@ export function useBarcodeDetection({
   videoRef,
   active,
   onDetected,
+  discardStaleFrames = false,
 }: UseBarcodeDetectionOptions): { status: BarcodeDetectorStatus } {
   const onDetectedRef = useRef(onDetected);
   useEffect(() => {
@@ -844,17 +1050,20 @@ export function useBarcodeDetection({
         }
 
         inFlight = true;
+        const stream = video.srcObject;
+        const isCurrent = () => !discardStaleFrames ||
+          (!stopped && videoRef.current === video && video.srcObject === stream);
         void scanOnce({
           detector,
           source,
           last: lastRef.current,
           now: Date.now(),
           onAttempt: () => barcodeDiag.record("detect", native ? "native" : "wasm"),
-          onHit: (code) => barcodeDiag.record("hit", code),
-          onDetected: (code) => onDetectedRef.current(code),
+          onHit: (code) => { if (isCurrent()) barcodeDiag.record("hit", code); },
+          onDetected: (code) => { if (isCurrent()) onDetectedRef.current(code); },
         })
           .then((result) => {
-            lastRef.current = result.last;
+            if (isCurrent()) lastRef.current = result.last;
           })
           .finally(() => {
             inFlight = false;
@@ -863,7 +1072,7 @@ export function useBarcodeDetection({
     })();
 
     return stop;
-  }, [active, videoRef]);
+  }, [active, discardStaleFrames, videoRef]);
 
   return { status };
 }

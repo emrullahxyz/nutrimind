@@ -59,8 +59,40 @@ describe("buildDiagnosticsReport", () => {
       ],
     });
     const lines = text.split("\n").filter((l) => l.includes("attempt="));
-    expect(lines[0]).toContain("attempt=2");
-    expect(lines[1]).toContain("attempt=1");
+    expect(lines).toEqual([
+      "  #2 environment attempt=2 want=deviceId=ios-back got=id=ios-back facing=environment 2560x1440 → ok",
+      "  #1 environment attempt=1 want=facingMode.ideal=environment got=id=? facing=user 1280x720 → retry",
+    ]);
+  });
+
+  it("includes first-frame timing, stage dimensions and reported zoom in the camera report", () => {
+    const text = buildDiagnosticsReport({
+      ...base,
+      camera: [{
+        at: "",
+        facing: "environment",
+        attempt: 2,
+        requested: "deviceId.exact=rear",
+        result: "ok",
+        got: "id=rear facing=environment 1440x2560",
+        devices: "none",
+        note: "strict-facing",
+        preview: {
+          firstFrameMs: 316,
+          stageWidth: 354,
+          stageHeight: 664,
+          videoWidth: 1440,
+          videoHeight: 2560,
+          zoom: 1.25,
+          zoomMin: 1,
+          zoomMax: 4,
+        },
+      }],
+    });
+
+    expect(text.split("\n").find((line) => line.includes("attempt="))).toBe(
+      "  #1 environment attempt=2 want=deviceId.exact=rear got=id=rear facing=environment 1440x2560 → ok · strict-facing · firstFrameMs=316 stage=354x664 video=1440x2560 zoom=1.25 zoomRange=1..4",
+    );
   });
 
   it("desteklenmeyen perf sayacını 'n/a' der (sessizce 0 yazmaz)", () => {

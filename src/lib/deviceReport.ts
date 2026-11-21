@@ -12,7 +12,7 @@
 // eklemeyi KENDİ elleriyle seçer, gönderilen metni gözle görür.
 // ============================================================================
 import { APP_VERSION } from "./version";
-import { cameraDiag } from "./cameraDiag";
+import { cameraDiag, formatCameraDiag } from "./cameraDiag";
 import type { CameraDiagEntry } from "./cameraDiag";
 import { guessDeviceClass, measureSafeAreaInsets, readViewportFacts } from "./safeArea";
 import type { SafeAreaInsets, ViewportFacts, DeviceClass } from "./safeArea";
@@ -79,21 +79,10 @@ export function buildDiagnosticsReport(input: DiagnosticsInput): string {
     lines.push(row("camera", "no attempts recorded"));
   } else {
     lines.push(row("camera", "newest first"));
-    for (const line of formatCameraLines(input.camera)) lines.push(`  ${line}`);
+    for (const line of formatCameraDiag(input.camera)) lines.push(`  ${line}`);
   }
 
   return lines.join("\n");
-}
-
-/** Kamera satırlarını en yeni önce sıralar (rapor formatter'ı ile aynı kural). */
-function formatCameraLines(entries: CameraDiagEntry[]): string[] {
-  return [...entries]
-    .reverse()
-    .map((e, i) => {
-      const idx = entries.length - i;
-      const head = `#${idx} ${e.facing} attempt=${e.attempt} want=${e.requested} got=${e.got} → ${e.result}`;
-      return e.note ? `${head} · ${e.note}` : head;
-    });
 }
 
 /** DOM'dan gerçekleri toplar ve metne çevirir. Hata durumunda rapor yine

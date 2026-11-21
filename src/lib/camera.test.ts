@@ -6,6 +6,7 @@ import {
   measuredFacing,
   pickBackCameraDeviceId,
   pickCameraDeviceId,
+  previewRectFor,
   resolveCameraPick,
   visionModeFor,
 } from "./camera";
@@ -391,5 +392,29 @@ describe("cropRectFor", () => {
       expect(crop.width).toBeGreaterThan(1);
       expect(crop.height).toBeGreaterThan(1);
     }
+  });
+});
+
+describe("camera preview with contain", () => {
+  it.each([
+    [1440, 2560, 354, 752, 0, 61.333333333333, 354, 629.333333333333],
+    [1440, 2560, 800, 400, 287.5, 0, 225, 400],
+    [800, 800, 400, 800, 0, 200, 400, 400],
+  ])("maps the full %dx%d video to its centered preview and back", (videoW, videoH, viewW, viewH, x, y, width, height) => {
+    const preview = previewRectFor(videoW, videoH, viewW, viewH, "contain")!;
+    expect(preview.x).toBeCloseTo(x, 5);
+    expect(preview.y).toBeCloseTo(y, 5);
+    expect(preview.width).toBeCloseTo(width, 5);
+    expect(preview.height).toBeCloseTo(height, 5);
+    const crop = cropRectFor(videoW, videoH, viewW, viewH, { x, y, width, height }, "contain");
+    expect(crop.x).toBeCloseTo(0, 5);
+    expect(crop.y).toBeCloseTo(0, 5);
+    expect(crop.width).toBeCloseTo(videoW, 5);
+    expect(crop.height).toBeCloseTo(videoH, 5);
+  });
+
+  it("maps a guide inside the visible image without counting the black bars", () => {
+    const crop = cropRectFor(640, 480, 320, 560, { x: 40, y: 180, width: 240, height: 200 }, "contain");
+    expect(crop).toEqual({ x: 80, y: 40, width: 480, height: 400 });
   });
 });

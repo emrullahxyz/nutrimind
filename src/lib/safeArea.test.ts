@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { guessDeviceClass, isStandalone, parsePx, SAFE_AREA_PROBE_PADDING } from "./safeArea";
+import { guessDeviceClass, isAndroidStandalone, isStandalone, parsePx, SAFE_AREA_PROBE_PADDING } from "./safeArea";
 import type { ViewportFacts } from "./safeArea";
 
 // ============================================================================
@@ -149,6 +149,25 @@ describe("isStandalone", () => {
 
   it("ikisi de yoksa tarayıcı modu", () => {
     expect(isStandalone(win({}))).toBe(false);
+  });
+});
+
+describe("Android standalone camera scope", () => {
+  it.each([
+    ["Mozilla/5.0 (Linux; Android 10; K) Chrome/157.0 Mobile Safari/537.36", true, false, false, true],
+    ["Mozilla/5.0 (Linux; Android 10; K) Chrome/157.0 Mobile Safari/537.36", false, false, false, false],
+    ["Mozilla/5.0 (Linux; Android 10; K) Chrome/157.0 Mobile Safari/537.36", true, false, true, false],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15", false, true, false, false],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15", true, true, false, false],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) CriOS/157.0", false, false, false, false],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15", true, true, false, false],
+  ])("scopes the new preview for %s with display-mode %s", (userAgent, standalone, iosStandalone, native, expected) => {
+    const win = {
+      matchMedia: () => ({ matches: standalone }),
+      navigator: { userAgent, standalone: iosStandalone },
+      Capacitor: native ? { isNativePlatform: () => true } : undefined,
+    } as unknown as Window;
+    expect(isAndroidStandalone(win)).toBe(expected);
   });
 });
 

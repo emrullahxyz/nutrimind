@@ -34,7 +34,7 @@
 //      hafızaya kaydedildi, bunu toptan bir "başarısız" gibi göstermek yalan
 //      olur — ayrı, dürüst bir mesaj var.
 // ============================================================================
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "./Modal";
 import { ErrorText, Label, NumField, NutrientSummaryLine, fieldCls } from "./FormBits";
 import { VisionReviewScreen } from "./VisionReview";
@@ -60,6 +60,7 @@ import {
   cameraSupported,
   cropRectFor,
   guideRectFor,
+  previewRectFor,
   useBarcodeDetection,
   useCameraStream,
   visionModeFor,
@@ -74,6 +75,7 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useDoubleTap } from "../hooks/useDoubleTap";
 import { markProgrammaticBack } from "../lib/backStack";
+import { isAndroidStandalone } from "../lib/safeArea";
 
 /** Üç kayıt yolu var; hangisinin sürdüğünü ayrı ayrı bilmek gerekiyor ki doğru
  *  düğme "…" göstersin. `dayOnly` = hafızaya HİÇ yazmadan yalnızca bugüne ekle. */
@@ -241,6 +243,8 @@ export function ScanSheet({
    *  girdi daha pushlanır ve BİR SONRAKİ geri basış uygulamanın kendisinden
    *  çıkardı. Ref senkron olduğu için bu yarışı ortadan kaldırıyor. */
   const capturedPreviewRef = useRef<typeof capturedPreview>(null);
+  const pendingCaptureRef = useRef<symbol | null>(null);
+  const cancelPendingCapture = useCallback(() => { pendingCaptureRef.current = null; }, []);
   function setCapturedPreview(value: typeof capturedPreview) {
     capturedPreviewRef.current = value;
     setCapturedPreviewState(value);
@@ -251,6 +255,7 @@ export function ScanSheet({
   // Yetenek oturum içinde değişmez, bir kez ölçülüyor. `cameraScanSupported`'tan
   // farkı: BarcodeDetector ARAMAZ — yemek/etiket çekimi ona ihtiyaç duymuyor.
   const [canUseCamera] = useState(cameraSupported);
+  const [androidStandalone] = useState(() => isAndroidStandalone());
 
   // Etiket/Yemek modunda `runVision()` artık `onVisionResult`'ı doğrudan
   // çağırmıyor — sonucu burada tutup barkodla AYNI Modal içinde üçüncü bir
@@ -286,7 +291,7 @@ export function ScanSheet({
     retry: retryCamera,
     facing,
     switchCamera,
-  } = useCameraStream(scanning && canUseCamera && !offline);
+  } = useCameraStream(scanning && canUseCamera && !offline, { androidStandalone });
 
   // --- Ön/arka geçişi (çift dokunuş) ---------------------------------------
   // Jest GÖRÜNMEZ: hangi kameraya geçildiği kısa süre gösterilmezse kullanıcı
@@ -296,6 +301,7 @@ export function ScanSheet({
   const flipTimerRef = useRef<number | null>(null);
 
   const handleSwitchCamera = () => {
+    if (androidStandalone) cancelPendingCapture();
     const next: CameraFacing = facing === "environment" ? "user" : "environment";
     switchCamera();
     setFlipNotice(next);
@@ -327,6 +333,7 @@ export function ScanSheet({
   const { status: barcodeStatus } = useBarcodeDetection({
     videoRef,
     active: scanning && scanMode === "barcode" && ready && !blocked && !offline,
+    discardStaleFrames: androidStandalone,
     onDetected: (value) => {
       setBarcode(value);
       void lookupBarcode(value);
@@ -340,7 +347,13 @@ export function ScanSheet({
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const measure = () => {
+    const measure = (entries?: ResizeObserverEntry[]) => {
+      if (androidStandalone) {
+        // Layout dimensions match object-fit even while the modal is animated.
+        const rect = entries?.[0]?.contentRect;
+        setStage({ width: rect?.width ?? el.clientWidth, height: rect?.height ?? el.clientHeight });
+        return;
+      }
       const r = el.getBoundingClientRect();
       setStage({ width: r.width, height: r.height });
     };
@@ -348,9 +361,27 @@ export function ScanSheet({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [scanning]);
+  }, [androidStandalone, scanning]);
 
-  const guide = guideRectFor(scanMode, stage.width, stage.height);
+  const [videoSize, setVideoSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    if (!androidStandalone || !ready) return;
+    const video = videoRef.current;
+    if (!video) return;
+    const measure = () => setVideoSize({ width: video.videoWidth, height: video.videoHeight });
+    measure();
+    video.addEventListener("resize", measure);
+    return () => video.removeEventListener("resize", measure);
+  }, [androidStandalone, ready, videoRef]);
+
+  const previewFit = androidStandalone ? "contain" : "cover";
+  const guideArea = androidStandalone
+    ? ready && previewRectFor(videoSize.width, videoSize.height, stage.width, stage.height, previewFit)
+    : { x: 0, y: 0, ...stage };
+  const localGuide = guideArea && guideRectFor(scanMode, guideArea.width, guideArea.height);
+  const guide = guideArea && localGuide
+    ? { ...localGuide, x: localGuide.x + guideArea.x, y: localGuide.y + guideArea.y }
+    : null;
 
   function selectFood(f: OffFood) {
     // TEK sonuç: ekstra bir liste/tık yok, doğrudan onay ekranına geçilir.
@@ -459,13 +490,24 @@ export function ScanSheet({
   async function captureAndAnalyze() {
     const video = videoRef.current;
     if (!video || !ready || analyzing || offline) return;
+    const stream = video.srcObject;
+    if (androidStandalone && (
+      !stream || pendingCaptureRef.current || capturedPreviewRef.current
+      || !guide || video.videoWidth !== videoSize.width || video.videoHeight !== videoSize.height
+      || video.clientWidth !== Math.round(stage.width) || video.clientHeight !== Math.round(stage.height)
+    )) return;
     const mode = visionModeFor(scanMode);
     // Çerçeve dekor değil: kare tam olarak buraya kırpılıyor.
     const crop = guide
-      ? cropRectFor(video.videoWidth, video.videoHeight, stage.width, stage.height, guide)
+      ? cropRectFor(video.videoWidth, video.videoHeight, stage.width, stage.height, guide, previewFit)
       : undefined;
+    const capture = androidStandalone ? Symbol() : null;
+    if (capture) pendingCaptureRef.current = capture;
+    const isCurrent = () => !capture ||
+      (pendingCaptureRef.current === capture && videoRef.current === video && video.srcObject === stream);
     try {
       const { base64, mimeType } = await captureVideoFrame(video, { ...CAPTURE_OPTS[mode], crop });
+      if (!isCurrent()) return;
       // Doğrudan AI'a gönderme — önce göster, kullanıcı onaylasın/tekrar çeksin.
       setCapturedPreview({ base64, mimeType, mode });
       // Önizleme kendi history girdisini alır ([M1, P]). Geri tuşu P'yi poplar,
@@ -475,7 +517,9 @@ export function ScanSheet({
       // bug'ına yol açıyordu (bkz. handleModalClose yorumu).
       window.history.pushState({ isModal: true, preview: true, title: "Kamera / Tara" }, "");
     } catch (e) {
-      setStatus({ kind: "error", message: String((e as Error)?.message ?? e) });
+      if (isCurrent()) setStatus({ kind: "error", message: String((e as Error)?.message ?? e) });
+    } finally {
+      if (capture && pendingCaptureRef.current === capture) cancelPendingCapture();
     }
   }
 
@@ -572,6 +616,7 @@ export function ScanSheet({
 
   function requestClose() {
     if (saving || visionSaving) return;
+    if (androidStandalone) cancelPendingCapture();
     if (analyzing) cancelAnalyze();
     onClose();
   }
@@ -816,6 +861,7 @@ export function ScanSheet({
       // bekleyen bir koşullu swap, arka arkaya hızlı iki geri basışta yarışa
       // girip ikinci basışta uygulamadan çıkışa yol açıyordu.
       onClose={handleModalClose}
+      onCloseStart={androidStandalone ? cancelPendingCapture : undefined}
       footer={footerContent}
     >
       {/* Galeri seçici: SADECE "Galeri" düğmesi tetikler. Eskiden "Food Label"
@@ -841,7 +887,7 @@ export function ScanSheet({
                 // Ön kamerada önizleme AYNALI (kullanıcı kendini aynada gördüğü
                 // gibi görsün). Çekilen kare aynalanmaz — etiket yazısı ve
                 // gönderilen görüntü gerçek yönünde kalmalı.
-                className={`absolute inset-0 h-full w-full object-cover ${
+                className={`absolute inset-0 h-full w-full ${androidStandalone ? "object-contain" : "object-cover"} ${
                   facing === "user" ? "[transform:scaleX(-1)]" : ""
                 }`}
               />
@@ -955,7 +1001,10 @@ export function ScanSheet({
                 <button
                   key={m.mode}
                   type="button"
-                  onClick={() => setScanMode(m.mode)}
+                  onClick={() => {
+                    if (androidStandalone && m.mode !== scanMode) cancelPendingCapture();
+                    setScanMode(m.mode);
+                  }}
                   aria-pressed={scanMode === m.mode}
                   className={`flex items-center gap-1 rounded-pill px-3 py-1.5 transition ${
                     scanMode === m.mode
@@ -997,7 +1046,7 @@ export function ScanSheet({
                   <button
                     type="button"
                     onClick={captureAndAnalyze}
-                    disabled={!ready || analyzing || offline}
+                    disabled={!ready || analyzing || offline || (androidStandalone && !guide)}
                     aria-label={
                       scanMode === "food_label" ? t("scan.captureLabel") : t("scan.captureFood")
                     }
@@ -1010,7 +1059,10 @@ export function ScanSheet({
 
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  if (androidStandalone) cancelPendingCapture();
+                  fileInputRef.current?.click();
+                }}
                 disabled={offline}
                 className={`justify-self-end rounded-pill border border-white/15 bg-black/40 px-3 py-2 text-[11px] font-semibold text-white/80 opacity-100 transition hover:text-white disabled:opacity-40 ${
                   ready ? "" : "backdrop-blur-sm"

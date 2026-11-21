@@ -49,11 +49,23 @@ function stream(deviceId: string, facingMode: string) {
   return { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
 }
 
-let video: { srcObject: MediaStream | null; videoWidth: number; play: () => Promise<void> };
-function render(active = true) {
+type TestVideo = EventTarget & {
+  srcObject: MediaStream | null;
+  videoWidth: number;
+  videoHeight: number;
+  clientWidth: number;
+  clientHeight: number;
+  readyState: number;
+  paused: boolean;
+  play: () => Promise<void>;
+  requestVideoFrameCallback?: HTMLVideoElement["requestVideoFrameCallback"];
+  cancelVideoFrameCallback?: HTMLVideoElement["cancelVideoFrameCallback"];
+};
+let video: TestVideo;
+function render(active = true, androidStandalone = false) {
   hooks.cursor = 0;
-  const result = useCameraStream(active);
-  result.videoRef.current = video as unknown as HTMLVideoElement;
+  const result = useCameraStream(active, { androidStandalone });
+  result.videoRef.current = result.error ? null : video as unknown as HTMLVideoElement;
   hooks.pending.splice(0).forEach((effect) => effect());
   return result;
 }
@@ -63,7 +75,10 @@ beforeEach(() => {
   hooks.effects = [];
   hooks.pending = [];
   cameraDiag.clear();
-  video = { srcObject: null, videoWidth: 1280, play: async () => {} };
+  video = Object.assign(new EventTarget(), {
+    srcObject: null, videoWidth: 1280, videoHeight: 720, clientWidth: 354, clientHeight: 684,
+    readyState: 2, paused: true, play: async () => { video.paused = false; },
+  });
   vi.useFakeTimers();
   vi.stubGlobal("window", { setTimeout, clearTimeout });
   vi.stubGlobal("document", Object.assign(new EventTarget(), { hidden: false }));
@@ -81,9 +96,9 @@ function media(getUserMedia: ReturnType<typeof vi.fn>, list = devices) {
   });
 }
 
-async function settle() {
+async function settle(androidStandalone = false) {
   await vi.runAllTimersAsync();
-  return render();
+  return render(true, androidStandalone);
 }
 
 describe("useCameraStream acquisition", () => {
@@ -194,5 +209,212 @@ describe("useCameraStream acquisition", () => {
     expect(cameraDiag.entries()[0]).toMatchObject({
       attempt: 1, requested: "facingMode.ideal=environment", result: "failed",
     });
+  });
+});
+
+describe("Android standalone camera", () => {
+  it("attaches a promptly acquired stream after retrying a permission error", async () => {
+    const rear = stream("back", "environment");
+    const acquire = vi.fn()
+      .mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"))
+      .mockResolvedValueOnce(rear);
+    media(acquire);
+    render(true, true);
+    const denied = await settle(true);
+    expect(denied.error).not.toBeNull();
+    denied.retry();
+    render(true, true);
+    expect((await settle(true)).ready).toBe(true);
+    expect(video.srcObject).toBe(rear);
+    expect(acquire).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the browser's verified rear stream without waiting for the device list", async () => {
+    const first = stream("ultra", "environment");
+    const acquire = vi.fn().mockResolvedValue(first);
+    vi.stubGlobal("navigator", { mediaDevices: {
+      getUserMedia: acquire, enumerateDevices: () => new Promise(() => {}),
+    } });
+    render(true, true);
+    expect((await settle(true)).ready).toBe(true);
+    expect(video.srcObject).toBe(first);
+    expect(acquire).toHaveBeenCalledTimes(1);
+    expect(first.getTracks()[0].stop).not.toHaveBeenCalled();
+  });
+
+  it("recovers when the first stream is the front camera", async () => {
+    const front = stream("front", "user");
+    const rear = stream("back", "environment");
+    const acquire = vi.fn().mockResolvedValueOnce(front).mockResolvedValueOnce(rear);
+    media(acquire);
+    render(true, true);
+    expect((await settle(true)).ready).toBe(true);
+    expect(front.getTracks()[0].stop).toHaveBeenCalledOnce();
+    expect(video.srcObject).toBe(rear);
+    expect(acquire).toHaveBeenCalledTimes(2);
+  });
+
+  it("corrects an explicitly labeled auxiliary stream when a named primary rear camera is available", async () => {
+    const auxiliary = stream("ultra", "environment");
+    Object.defineProperty(auxiliary.getVideoTracks()[0], "label", { value: "Back Ultra Wide Camera" });
+    const main = stream("back", "environment");
+    const acquire = vi.fn().mockResolvedValueOnce(auxiliary).mockResolvedValueOnce(main);
+    media(acquire, [
+      { kind: "videoinput", deviceId: "generic", label: "camera2 0, facing back" },
+      ...devices,
+    ]);
+    render(true, true);
+    expect((await settle(true)).ready).toBe(true);
+    expect(video.srcObject).toBe(main);
+    expect(acquire).toHaveBeenCalledTimes(2);
+    expect(acquire.mock.calls[1][0].video.deviceId).toEqual({ exact: "back" });
+  });
+
+  it("requests a saved rear camera directly and clears it if it is unavailable", async () => {
+    const key = "nutrimind:android-rear-camera";
+    const storage = new Map([[key, "old"]]);
+    Object.assign(window, { localStorage: {
+      getItem: (id: string) => storage.get(id) ?? null,
+      removeItem: (id: string) => storage.delete(id),
+    } });
+    const rear = stream("ultra", "environment");
+    const acquire = vi.fn()
+      .mockRejectedValueOnce(new DOMException("stale", "OverconstrainedError"))
+      .mockResolvedValue(rear);
+    media(acquire);
+    render(true, true);
+    expect((await settle(true)).ready).toBe(true);
+    expect(video.srcObject).toBe(rear);
+    expect(acquire.mock.calls.map(([request]) => request.video)).toEqual([
+      expect.objectContaining({ deviceId: { exact: "old" } }),
+      expect.objectContaining({ facingMode: { ideal: "environment" } }),
+    ]);
+    expect(storage.has(key)).toBe(false);
+    hooks.effects.forEach((effect) => effect.cleanup?.());
+    hooks.values = [];
+    hooks.effects = [];
+    render(true, true);
+    await settle(true);
+    expect(acquire.mock.calls[2][0].video.facingMode).toEqual({ ideal: "environment" });
+  });
+
+  it("uses the saved camera when the browser omits direction metadata", async () => {
+    Object.assign(window, { localStorage: {
+      getItem: (key: string) => key === "nutrimind:android-rear-camera" ? "preferred" : null,
+    } });
+    const rear = stream("preferred", "");
+    const acquire = vi.fn().mockResolvedValue(rear);
+    media(acquire, [...devices, { kind: "videoinput", label: "", deviceId: "preferred" }]);
+    render(true, true);
+    expect((await settle(true)).ready).toBe(true);
+    expect(video.srcObject).toBe(rear);
+    expect(acquire).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      video: expect.objectContaining({ deviceId: { exact: "preferred" } }),
+    }));
+  });
+
+  it("attaches the preview with focus pending and enables capture on the first frame", async () => {
+    const rear = stream("back", "environment");
+    const track = rear.getVideoTracks()[0];
+    track.applyConstraints = () => new Promise(() => {});
+    track.getCapabilities = () => ({ zoom: { min: 1, max: 4 } }) as MediaTrackCapabilities;
+    track.getSettings = () => ({ facingMode: "environment", zoom: 1.25 }) as MediaTrackSettings;
+    let presentFrame!: () => void;
+    video.requestVideoFrameCallback = (callback) => {
+      presentFrame = () => callback(performance.now(), {} as VideoFrameCallbackMetadata);
+      return 1;
+    };
+    video.cancelVideoFrameCallback = vi.fn();
+    media(vi.fn().mockResolvedValue(rear));
+    render(true, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(video.srcObject).toBe(rear);
+    expect(render(true, true).ready).toBe(false);
+    presentFrame();
+    expect(render(true, true).ready).toBe(true);
+    expect(cameraDiag.entries().at(-1)).toMatchObject({
+      attempt: 1, preview: {
+        firstFrameMs: expect.any(Number), stageWidth: 354, stageHeight: 684,
+        videoWidth: 1280, videoHeight: 720, zoom: 1.25, zoomMin: 1, zoomMax: 4,
+      },
+    });
+  });
+
+  it("waits for playable frame data when video frame callbacks are unavailable", async () => {
+    video.readyState = 1;
+    media(vi.fn().mockResolvedValue(stream("back", "environment")));
+    render(true, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(render(true, true).ready).toBe(false);
+    video.readyState = 2;
+    video.dispatchEvent(new Event("playing"));
+    expect(render(true, true).ready).toBe(true);
+  });
+
+  it("releases the stream when playback is rejected", async () => {
+    const rear = stream("back", "environment");
+    video.play = async () => { throw new DOMException("rejected", "NotAllowedError"); };
+    media(vi.fn().mockResolvedValue(rear));
+    render(true, true);
+    const result = await settle(true);
+    expect(result.ready).toBe(false);
+    expect(result.error).not.toBeNull();
+    expect(video.srcObject).toBeNull();
+    expect(rear.getTracks()[0].stop).toHaveBeenCalledOnce();
+  });
+
+  it("shows the preview when autofocus settings throw synchronously", async () => {
+    const rear = stream("back", "environment");
+    rear.getVideoTracks()[0].applyConstraints = () => { throw new Error("unsupported"); };
+    media(vi.fn().mockResolvedValue(rear));
+    render(true, true);
+    expect((await settle(true)).ready).toBe(true);
+    expect(video.srcObject).toBe(rear);
+  });
+
+  it("releases the stream when playback produces no frames", async () => {
+    const rear = stream("back", "environment");
+    video.requestVideoFrameCallback = () => 2;
+    video.cancelVideoFrameCallback = vi.fn();
+    media(vi.fn().mockResolvedValue(rear));
+    render(true, true);
+    const result = await settle(true);
+    expect(result.ready).toBe(false);
+    expect(result.error).not.toBeNull();
+    expect(video.srcObject).toBeNull();
+    expect(video.cancelVideoFrameCallback).toHaveBeenCalledWith(2);
+  });
+
+  it("cancels the frame wait when the app goes into the background", async () => {
+    const rear = stream("back", "environment");
+    let presentFrame!: () => void;
+    video.requestVideoFrameCallback = (callback) => {
+      presentFrame = () => callback(performance.now(), {} as VideoFrameCallbackMetadata);
+      return 8;
+    };
+    video.cancelVideoFrameCallback = vi.fn();
+    media(vi.fn().mockResolvedValue(rear));
+    render(true, true);
+    await vi.advanceTimersByTimeAsync(0);
+    Object.assign(document, { hidden: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    presentFrame();
+    expect(render(true, true).ready).toBe(false);
+    expect(video.cancelVideoFrameCallback).toHaveBeenCalledWith(8);
+    expect(video.srcObject).toBeNull();
+    expect(rear.getTracks()[0].stop).toHaveBeenCalledOnce();
+  });
+
+  it("disables capture immediately when switching away from a ready camera", async () => {
+    const rear = stream("back", "environment");
+    const front = stream("front", "user");
+    media(vi.fn().mockResolvedValueOnce(rear).mockResolvedValueOnce(front));
+    render(true, true);
+    const result = await settle(true);
+    expect(result.ready).toBe(true);
+    result.switchCamera();
+    const switching = render(true, true);
+    expect(switching.facing).toBe("user");
+    expect(switching.ready).toBe(false);
   });
 });

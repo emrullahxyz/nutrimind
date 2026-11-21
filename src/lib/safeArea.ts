@@ -91,6 +91,13 @@ export function isStandalone(win?: Window): boolean {
   return (w.navigator as (Navigator & { standalone?: boolean }) | undefined)?.standalone === true;
 }
 
+export function isAndroidStandalone(win?: Window): boolean {
+  const w = win ?? (typeof window === "undefined" ? undefined : window);
+  if (!w || !/\bAndroid\b/i.test(w.navigator.userAgent) || !isStandalone(w)) return false;
+  const capacitor = (w as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return !capacitor?.isNativePlatform?.();
+}
+
 export function readViewportFacts(win?: Window, doc?: Document): ViewportFacts {
   const w = win ?? (typeof window === "undefined" ? null : window);
   const d = doc ?? (typeof document === "undefined" ? null : document);

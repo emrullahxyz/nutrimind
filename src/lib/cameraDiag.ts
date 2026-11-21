@@ -13,6 +13,17 @@
 
 export type CameraFacing = "environment" | "user";
 
+export interface CameraPreviewDiagnostics {
+  firstFrameMs: number;
+  stageWidth: number;
+  stageHeight: number;
+  videoWidth: number;
+  videoHeight: number;
+  zoom?: number;
+  zoomMin?: number;
+  zoomMax?: number;
+}
+
 export interface CameraDiagEntry {
   /** ISO damga. */
   at: string;
@@ -30,6 +41,8 @@ export interface CameraDiagEntry {
   devices: string;
   /** Hata adı/mesajı (kısaltılmış). */
   note?: string;
+  /** Measurements for the attempt that produced the first preview frame. */
+  preview?: CameraPreviewDiagnostics;
 }
 
 export interface CameraDiagLog {
@@ -102,6 +115,15 @@ export function formatCameraDiag(entries: CameraDiagEntry[]): string[] {
     .map((e, i) => {
       const idx = entries.length - i;
       const head = `#${idx} ${e.facing} attempt=${e.attempt} want=${e.requested} got=${e.got} → ${e.result}`;
-      return e.note ? `${head} · ${e.note}` : head;
+      const details = e.note ? [head, e.note] : [head];
+      if (e.preview) {
+        const { firstFrameMs, stageWidth, stageHeight, videoWidth, videoHeight, zoom, zoomMin, zoomMax } = e.preview;
+        let metrics = `firstFrameMs=${firstFrameMs} stage=${stageWidth}x${stageHeight} video=${videoWidth}x${videoHeight} zoom=${zoom ?? "?"}`;
+        if (zoomMin !== undefined || zoomMax !== undefined) {
+          metrics += ` zoomRange=${zoomMin ?? "?"}..${zoomMax ?? "?"}`;
+        }
+        details.push(metrics);
+      }
+      return details.join(" · ");
     });
 }

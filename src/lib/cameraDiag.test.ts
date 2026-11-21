@@ -111,9 +111,32 @@ describe("formatCameraDiag", () => {
       { at: "", facing: "environment", attempt: 1, requested: "facingMode.ideal=environment", result: "retry", got: "id=? facing=user 1280x720", devices: "none" },
       { at: "", facing: "environment", attempt: 2, requested: "deviceId=ios-back", result: "ok", got: "id=ios-back facing=environment 2560x1440", devices: "none", note: "switched" },
     ]);
-    expect(lines[0].startsWith("#2 environment attempt=2")).toBe(true);
-    expect(lines[0]).toContain("→ ok · switched");
-    expect(lines[1].startsWith("#1 environment attempt=1")).toBe(true);
-    expect(lines[1]).not.toContain("·");
+    expect(lines).toEqual([
+      "#2 environment attempt=2 want=deviceId=ios-back got=id=ios-back facing=environment 2560x1440 → ok · switched",
+      "#1 environment attempt=1 want=facingMode.ideal=environment got=id=? facing=user 1280x720 → retry",
+    ]);
+  });
+
+  it("shows missing zoom explicitly when recording the first preview frame", () => {
+    const log = createCameraDiagLog();
+    log.record({
+      facing: "environment",
+      attempt: 1,
+      requested: "facingMode.ideal=environment",
+      result: "ok",
+      got: "id=? facing=environment 1440x2560",
+      devices: "none",
+      preview: {
+        firstFrameMs: 284,
+        stageWidth: 354,
+        stageHeight: 676,
+        videoWidth: 1440,
+        videoHeight: 2560,
+      },
+    });
+
+    expect(formatCameraDiag(log.entries())[0]).toContain(
+      "attempt=1 want=facingMode.ideal=environment got=id=? facing=environment 1440x2560 → ok · firstFrameMs=284 stage=354x676 video=1440x2560 zoom=?",
+    );
   });
 });

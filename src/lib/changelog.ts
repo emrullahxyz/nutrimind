@@ -13,6 +13,27 @@ export interface ChangeLogVersion {
 
 export const CHANGELOG: ChangeLogVersion[] = [
   {
+    version: "0.33.0",
+    date: "2026-11-21",
+    summary: {
+      tr: "Android’de Nutrimind’i ana ekrandan açtığında kamera önizlemesi daha çabuk geliyor ve görüntünün tamamı vizöre sığıyor.",
+      en: "When you open Nutrimind from your Android home screen, the camera preview starts sooner and shows the full frame.",
+    },
+    items: [
+      {
+        type: "improved",
+        tr: "Kamera ilk canlı kareyi odak ayarını beklemeden gösteriyor. Yemek ve etiket çerçevesi çekilen alanla eşleşiyor.",
+        en: "The preview shows the first live frame while autofocus configures. The meal and label guides match the captured area.",
+      },
+      {
+        type: "fixed",
+        tr: "Kamera izninden sonra yeniden deneme çalışıyor. Ekran veya tarama modu değişince bitmemiş çekimler kapatılıyor.",
+        en: "Retry works after granting camera access. Pending captures are discarded when the screen closes or the scan mode changes.",
+      },
+    ],
+    dev: [],
+  },
+  {
     version: "0.32.9",
     date: "2026-11-21",
     summary: {

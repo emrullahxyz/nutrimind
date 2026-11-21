@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 export function Modal({
   title,
   onClose,
+  onCloseStart,
   children,
   footer,
   fullScreen = false,
@@ -21,6 +22,7 @@ export function Modal({
 }: {
   title: string;
   onClose: () => void;
+  onCloseStart?: () => void;
   children: ReactNode;
   footer?: ReactNode;
   fullScreen?: boolean;
@@ -55,6 +57,7 @@ export function Modal({
   // `closingRef` çıkış sürerken ikinci bir kapanma isteğini yutar (çift onClose).
   const beginClose = useCallback(() => {
     if (closingRef.current) return;
+    onCloseStart?.();
     if (theme !== "glass" || reduceMotionRef.current) {
       handleUserClose();
       return;
@@ -65,7 +68,7 @@ export function Modal({
       closingRef.current = false;
       handleUserClose();
     }, 180);
-  }, [theme, handleUserClose]);
+  }, [theme, handleUserClose, onCloseStart]);
 
   // Body scroll kilidi artık paylaşılan, referans-sayaçlı mekanizmadan
   // geliyor (bkz. `useBodyScrollLock`) — Modal her zaman yalnızca açıkken
