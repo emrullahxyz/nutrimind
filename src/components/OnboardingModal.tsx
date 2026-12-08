@@ -32,6 +32,7 @@ interface OnboardingModalProps {
   profileConflict?: Partial<GoalSetupProfileInput>;
   targetProfile?: GoalProfile;
   saveError?: string;
+  requiresProfileSelection?: boolean;
 }
 
 export interface GoalDraft {
@@ -198,6 +199,7 @@ function GoalWizard({
   profileConflict,
   targetProfile,
   saveError,
+  requiresProfileSelection,
 }: OnboardingModalProps) {
   const { t, i18n } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -240,6 +242,10 @@ function GoalWizard({
     beginClose();
   }
 
+  useEffect(() => {
+    if (requiresProfileSelection && !saving) leave("manual");
+  }, [requiresProfileSelection, saving]);
+
   function change<K extends keyof GoalDraft>(field: K, value: GoalDraft[K]) {
     setFailed(false);
     setDraft((current) => ({ ...current, customKcal: null, [field]: value }));
@@ -281,7 +287,7 @@ function GoalWizard({
   }
 
   async function handleFinish() {
-    if (savingRef.current || exitRef.current || !preview?.ok) return;
+    if (savingRef.current || exitRef.current || requiresProfileSelection || !preview?.ok) return;
     savingRef.current = true;
     setSaving(true);
     setFailed(false);
@@ -568,7 +574,12 @@ function GoalWizard({
             )}
             <button
               type="button"
-              disabled={saving || closing || (step === totalSteps ? !preview?.ok : !canContinue)}
+              disabled={
+                saving ||
+                closing ||
+                requiresProfileSelection ||
+                (step === totalSteps ? !preview?.ok : !canContinue)
+              }
               onClick={step === totalSteps ? handleFinish : () => move(1)}
               className="flex flex-1 items-center justify-center gap-2 rounded-full bg-accent px-4 py-3.5 text-sm font-extrabold text-accent-ink transition active:scale-[0.98] disabled:opacity-50"
             >

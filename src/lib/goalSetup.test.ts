@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { singleProfileConfig } from "./goals";
-import { createGoalSetup, needsGoalSetup, saveGoalSetup } from "./goalSetup";
+import {
+  createGoalSetup,
+  needsGoalSetup,
+  resolveGoalSetupTarget,
+  saveGoalSetup,
+} from "./goalSetup";
 import type { AppData } from "./api";
 import type { GoalSetupProfileInput } from "./goalSetupTypes";
 
@@ -47,7 +52,41 @@ describe("needsGoalSetup", () => {
   });
 });
 
+describe("resolveGoalSetupTarget", () => {
+  it("requests a choice when the user's selected profile was deleted", () => {
+    const { goals } = account();
+    expect(resolveGoalSetupTarget(goals, "deleted")).toBeUndefined();
+  });
+
+  it("requests a choice when a second profile appears during automatic setup", () => {
+    const { goals } = account();
+    const [original] = goals.profiles;
+    goals.profiles.push({ ...original, id: "training", name: "Gym" });
+
+    expect(resolveGoalSetupTarget(goals)).toBeUndefined();
+    expect(resolveGoalSetupTarget(goals, "training")).toEqual(goals.profiles[1]);
+  });
+});
+
 describe("saveGoalSetup", () => {
+  it("stops automatic setup before writing the profile if a goal profile is added", async () => {
+    const server = account();
+    const io = actions(server);
+    const intent = createGoalSetup(server, "account", "default", profile, nutrition)!;
+    io.goals.mockImplementationOnce(async (goals) => {
+      server.goals = {
+        ...goals,
+        profiles: [...goals.profiles, { ...goals.profiles[0], id: "training" }],
+      };
+    });
+
+    await expect(saveGoalSetup(intent, io, undefined, true)).resolves.toMatchObject({
+      ok: false,
+      conflict: "goal",
+    });
+    expect(io.profile).not.toHaveBeenCalled();
+  });
+
   it("reconciles an unacknowledged goal write and merges fresh profile data", async () => {
     const server = account();
     const io = actions(server);

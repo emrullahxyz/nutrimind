@@ -26,11 +26,11 @@ import { OnboardingModal } from "./components/OnboardingModal";
 import { ToastProvider, useToast } from "./components/Toast";
 import { fetchMe } from "./lib/authApi";
 import type { AppData } from "./lib/api";
-import { defaultProfile, profileById } from "./lib/goals";
 import {
   canSaveSetupProfile,
   createGoalSetup,
   needsGoalSetup,
+  resolveGoalSetupTarget,
   sameGoalSetupSubmission,
   sameGoalSetupValues,
   saveGoalSetup,
@@ -97,6 +97,7 @@ function MainContent() {
     wizard !== null || (!sihirbazKapatildi && needsGoalSetup({ config, days, goals }));
   const [profileAtOpen, setProfileAtOpen] = useState(profil ?? {});
   const [profileConflict, setProfileConflict] = useState<Partial<GoalSetupProfileInput>>();
+  const [requiresProfileSelection, setRequiresProfileSelection] = useState(false);
   const [saveError, setSaveError] = useState<string>();
   const pendingSetup = useRef<GoalSetupIntent>();
   const setupBusy = useRef(false);
@@ -132,17 +133,27 @@ function MainContent() {
     setSihirbazKapatildi(true);
     setWizard(null);
     setProfileConflict(undefined);
+    setRequiresProfileSelection(false);
     setSaveError(undefined);
+  }
+
+  function requestSetupProfileSelection(): never {
+    pendingSetup.current = undefined;
+    setRequiresProfileSelection(true);
+    const message = t("onboarding.reselectGoalProfile");
+    showToast(message, "error");
+    throw new Error(message);
   }
 
   function showSetupConflict(
     data: AppData,
     initial: boolean,
-    goalId: string,
+    selectedId: string | undefined,
     profileChanged: boolean,
   ): never {
     pendingSetup.current = undefined;
-    const target = profileById(data.goals, goalId) ?? defaultProfile(data.goals);
+    const target = resolveGoalSetupTarget(data.goals, selectedId);
+    if (!target) return requestSetupProfileSelection();
     const message = t("onboarding.saveConflict");
     setWizard({ initial, target });
     const currentProfile = data.config.profile ?? {};
@@ -153,7 +164,7 @@ function MainContent() {
   }
 
   async function sihirbaziTamamla(profile: GoalSetupProfileInput, nutrition: GoalSetupNutrition) {
-    if (setupBusy.current || !accountId) return;
+    if (setupBusy.current || requiresProfileSelection || !accountId) return;
     setupBusy.current = true;
     const active = wizard ?? { initial: true };
     const previousIntent = pendingSetup.current;
@@ -162,22 +173,26 @@ function MainContent() {
 
     try {
       const fresh = await readSetupData();
-      const selectedId = active.target?.id ?? fresh.goals.defaultProfileId;
-      const selected = profileById(fresh.goals, selectedId);
+      const selectedId = active.initial ? undefined : active.target?.id;
+      const selected = resolveGoalSetupTarget(
+        fresh.goals,
+        selectedId,
+        previousIntent !== undefined,
+      );
+      if (!selected) return requestSetupProfileSelection();
       const intent =
         previousIntent ??
-        createGoalSetup(fresh, accountId, selectedId, profile, nutrition, profileAtOpen);
+        createGoalSetup(fresh, accountId, selected.id, profile, nutrition, profileAtOpen);
       const profileChanged = intent ? !canSaveSetupProfile(intent, fresh.config.profile) : false;
       if (previousIntent) {
         if (
           previousIntent.accountId !== accountId ||
           !sameGoalSetupSubmission(previousIntent, profile, nutrition)
         ) {
-          showSetupConflict(fresh, active.initial, previousIntent.goalId, profileChanged);
+          showSetupConflict(fresh, active.initial, selectedId, profileChanged);
         }
       } else if (
-        !selected ||
-        (active.target ? !sameGoalSetupValues(active.target, selected) : !needsGoalSetup(fresh))
+        active.target ? !sameGoalSetupValues(active.target, selected) : !needsGoalSetup(fresh)
       ) {
         showSetupConflict(fresh, active.initial, selectedId, profileChanged);
       }
@@ -201,12 +216,13 @@ function MainContent() {
           },
         },
         fresh,
+        selectedId === undefined,
       );
       if (!result.ok) {
         return showSetupConflict(
           result.data,
           active.initial,
-          intent.goalId,
+          selectedId,
           result.conflict === "profile" || !canSaveSetupProfile(intent, result.data.config.profile),
         );
       }
@@ -614,6 +630,7 @@ function MainContent() {
         profileConflict={profileConflict}
         targetProfile={wizard?.target}
         saveError={saveError}
+        requiresProfileSelection={requiresProfileSelection}
         onSaveProfileAndGoals={sihirbaziTamamla}
       />
 

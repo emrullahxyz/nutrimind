@@ -785,6 +785,7 @@
     "proposedValue": "Önerilen",
     "saveFailed": "Kayıt başarısız oldu. Tekrar deneyin.",
     "saveConflict": "Kayıtlı hedefleriniz veya profiliniz değişti. Tekrar kaydetmeden önce güncel değerleri gözden geçirin.",
+    "reselectGoalProfile": "Hedef profilleriniz değişti. Yeniden hesaplamak için Hedefler ekranından bir profil seçin.",
     "seedWeightFailed": "Hedefleriniz kaydedildi. Başlangıç tartısı kaydedilemedi.",
     "activity": {
       "inactive": {

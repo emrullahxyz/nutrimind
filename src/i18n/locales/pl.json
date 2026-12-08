@@ -785,6 +785,7 @@
     "proposedValue": "Propozycja",
     "saveFailed": "Zapis nie powiódł się. Spróbuj ponownie.",
     "saveConflict": "Zapisane cele lub profil uległy zmianie. Przed ponownym zapisem sprawdź aktualne wartości.",
+    "reselectGoalProfile": "Profile celów uległy zmianie. Wybierz profil w ustawieniach celów, aby ponownie wykonać obliczenia.",
     "seedWeightFailed": "Cele zostały zapisane. Zapis początkowej masy ciała nie powiódł się.",
     "activity": {
       "inactive": {

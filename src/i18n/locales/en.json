@@ -785,6 +785,7 @@
     "proposedValue": "Proposed",
     "saveFailed": "Saving failed. Try again.",
     "saveConflict": "Your saved goals or profile changed. Review the current values before saving again.",
+    "reselectGoalProfile": "Your goal profiles changed. Select a profile in Goals to calculate again.",
     "seedWeightFailed": "Your goals were saved. The starting weight could not be recorded.",
     "activity": {
       "inactive": {

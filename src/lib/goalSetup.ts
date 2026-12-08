@@ -6,32 +6,43 @@ import type { GoalSetupNutrition, GoalSetupProfileInput } from "./goalSetupTypes
 const SERVER_DEFAULT_GOALS = { kcal: 2600, protein: 145, carbs: 360, fat: 72, fiber: 30 };
 const NUTRIENTS = ["kcal", "protein", "carbs", "fat", "fiber"] as const;
 
+export function resolveGoalSetupTarget(
+  goals: GoalConfig,
+  selectedId?: string,
+  resuming = false,
+): GoalProfile | undefined {
+  if (selectedId !== undefined) return profileById(goals, selectedId);
+  if (
+    goals.defaultProfileId !== DEFAULT_PROFILE_ID ||
+    goals.profiles.length !== 1 ||
+    Object.keys(goals.weekday).length !== 0 ||
+    Object.keys(goals.overrides).length !== 0
+  ) {
+    return undefined;
+  }
+
+  const goal = goals.profiles[0];
+  if (goal.id !== DEFAULT_PROFILE_ID || goal.name !== DEFAULT_PROFILE_NAME) return undefined;
+  const hasDefaults =
+    goal.energyMethod === undefined &&
+    goal.exercisePolicy === undefined &&
+    Object.keys(goal.nutrition).every((key) => NUTRIENTS.some((nutrient) => nutrient === key)) &&
+    (NUTRIENTS.every((key) => goal.nutrition[key] === SERVER_DEFAULT_GOALS[key]) ||
+      NUTRIENTS.every((key) => goal.nutrition[key] === 0));
+  return resuming || hasDefaults ? goal : undefined;
+}
+
 export function needsGoalSetup({
   config,
   days,
   goals,
 }: Pick<AppData, "config" | "days" | "goals">) {
   const profile = config.profile ?? {};
-  if (
-    profile.hasCompletedOnboarding === true ||
-    Object.keys(profile).some((key) => key !== "hasCompletedOnboarding") ||
-    Object.keys(days).length !== 0 ||
-    goals.defaultProfileId !== DEFAULT_PROFILE_ID ||
-    goals.profiles.length !== 1 ||
-    Object.keys(goals.weekday).length !== 0 ||
-    Object.keys(goals.overrides).length !== 0
-  )
-    return false;
-
-  const goal = goals.profiles[0];
   return (
-    goal.id === DEFAULT_PROFILE_ID &&
-    goal.name === DEFAULT_PROFILE_NAME &&
-    goal.energyMethod === undefined &&
-    goal.exercisePolicy === undefined &&
-    Object.keys(goal.nutrition).every((key) => NUTRIENTS.some((nutrient) => nutrient === key)) &&
-    (NUTRIENTS.every((key) => goal.nutrition[key] === SERVER_DEFAULT_GOALS[key]) ||
-      NUTRIENTS.every((key) => goal.nutrition[key] === 0))
+    profile.hasCompletedOnboarding !== true &&
+    Object.keys(profile).every((key) => key === "hasCompletedOnboarding") &&
+    Object.keys(days).length === 0 &&
+    resolveGoalSetupTarget(goals) !== undefined
   );
 }
 
@@ -116,12 +127,14 @@ export async function saveGoalSetup(
   intent: GoalSetupIntent,
   actions: GoalSetupActions,
   fresh?: AppData,
+  automatic = false,
 ) {
+  const selectedId = automatic ? undefined : intent.goalId;
   let data = fresh ?? (await actions.read());
   if (!canSaveSetupProfile(intent, data.config.profile)) {
     return { ok: false as const, conflict: "profile" as const, data };
   }
-  let goal = profileById(data.goals, intent.goalId);
+  let goal = resolveGoalSetupTarget(data.goals, selectedId, true);
   if (!goal) return { ok: false as const, conflict: "goal" as const, data };
   if (!matches(goalFields(goal), intent.nextGoal)) {
     if (!matches(goalFields(goal), intent.beforeGoal))
@@ -141,7 +154,7 @@ export async function saveGoalSetup(
       ),
     });
     data = await actions.read();
-    goal = profileById(data.goals, intent.goalId);
+    goal = resolveGoalSetupTarget(data.goals, selectedId, true);
     if (!goal || !matches(goalFields(goal), intent.nextGoal))
       return { ok: false as const, conflict: "goal" as const, data };
   }
@@ -153,7 +166,7 @@ export async function saveGoalSetup(
     }
     await actions.profile({ ...profile, ...intent.nextProfile });
     data = await actions.read();
-    goal = profileById(data.goals, intent.goalId);
+    goal = resolveGoalSetupTarget(data.goals, selectedId, true);
     if (!goal || !matches(goalFields(goal), intent.nextGoal)) {
       return { ok: false as const, conflict: "goal" as const, data };
     }
