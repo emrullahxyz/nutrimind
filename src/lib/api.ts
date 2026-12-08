@@ -174,6 +174,14 @@ export function parseGoals(raw: unknown): GoalConfig {
       id,
       name: rawName === "" ? id : rawName,
       nutrition: fill(rec.nutrition as RawNutrition | undefined),
+      ...withOptional<"energyMethod", GoalProfile["energyMethod"]>(
+        "energyMethod",
+        rec.energyMethod === "nasem2023" || rec.energyMethod === "weeklySplit" ? rec.energyMethod : undefined,
+      ),
+      ...withOptional<"exercisePolicy", GoalProfile["exercisePolicy"]>(
+        "exercisePolicy",
+        rec.exercisePolicy === "included" || rec.exercisePolicy === "add" ? rec.exercisePolicy : undefined,
+      ),
     });
     seen.add(id);
   }

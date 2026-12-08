@@ -13,6 +13,27 @@ export interface ChangeLogVersion {
 
 export const CHANGELOG: ChangeLogVersion[] = [
   {
+    version: "0.34.0",
+    date: "2026-12-08",
+    summary: {
+      tr: "Ayarlar → Hedefler bölümünde günlük enerji ve makro hedeflerini yeniden hesaplayabilirsin.",
+      en: "Recalculate your daily calorie and macro targets in Settings → Goals.",
+    },
+    items: [
+      {
+        type: "new",
+        tr: "Yaş, boy, kilo ve alışılmış aktiviteye göre tahmini koruma enerjini gör. Kaydetmeden önce günlük hedefi ve makroları incele.",
+        en: "See maintenance calories estimated from your age, height, weight, and usual activity. Review the daily target and macros before saving.",
+      },
+      {
+        type: "improved",
+        tr: "Hesaplanan hedefler alışılmış egzersizi içerir. Kaydedilen egzersiz kalorisi günlük kartta ayrıca görünür.",
+        en: "Calculated targets account for usual exercise. Logged exercise calories appear separately on the daily card.",
+      },
+    ],
+    dev: [],
+  },
+  {
     version: "0.33.0",
     date: "2026-11-21",
     summary: {

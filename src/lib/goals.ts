@@ -164,6 +164,18 @@ function weekProfiles(config: GoalConfig): GoalProfile[] {
   return out;
 }
 
+/** Returns null when the weekly schedule combines different exercise policies. */
+export function weeklyExercisePolicy(config: GoalConfig): "included" | "add" | null {
+  const policies = new Set(weekProfiles(config).map((profile) => profile.exercisePolicy ?? "add"));
+  return policies.size === 1 ? [...policies][0] : null;
+}
+
+export function editGoalProfile(profile: GoalProfile, name: string, nutrition: Nutrition): GoalProfile {
+  const next = { ...profile, name, nutrition };
+  if (nutrition.kcal !== profile.nutrition.kcal) delete next.energyMethod;
+  return next;
+}
+
 /** HAFTALIK ORTALAMA hedef.
  *
  *  İki yerde kullanılıyor ve ikisinde de kasıtlı:
@@ -266,7 +278,14 @@ const TRAINING_DAY_ORDER = [1, 2, 4, 5, 6, 3, 0];
 /** "Önerilen ayarı uygula": mevcut haftalık ortalamayı TABAN alarak Antrenman +
  *  Dinlenme profillerini kurar ve haftayı dağıtır. Kullanıcının elle koyduğu
  *  günlük istisnalardan yalnızca hâlâ var olan profilleri gösterenler korunur. */
-export function applySuggestion(config: GoalConfig, trainingDays: number): GoalConfig {
+export function applySuggestion(
+  config: GoalConfig,
+  trainingDays: number,
+  mixedPolicy?: GoalProfile["exercisePolicy"],
+): GoalConfig {
+  const exercisePolicy = weeklyExercisePolicy(config) ?? mixedPolicy;
+  if (!exercisePolicy) throw new Error("Mixed weekly exercise policies require an explicit choice");
+  const metadata = { energyMethod: "weeklySplit" as const, exercisePolicy };
   const t = Math.min(7, Math.max(0, Math.round(trainingDays)));
   const { training, rest } = suggestSplit(weeklyAverageGoal(config), t);
 
@@ -282,8 +301,8 @@ export function applySuggestion(config: GoalConfig, trainingDays: number): GoalC
   return {
     version: 2,
     profiles: [
-      { id: TRAINING_PROFILE_ID, name: TRAINING_PROFILE_NAME, nutrition: training },
-      { id: REST_PROFILE_ID, name: REST_PROFILE_NAME, nutrition: rest },
+      { id: TRAINING_PROFILE_ID, name: TRAINING_PROFILE_NAME, nutrition: training, ...metadata },
+      { id: REST_PROFILE_ID, name: REST_PROFILE_NAME, nutrition: rest, ...metadata },
     ],
     // Varsayılan DİNLENME: şablon dışında kalan (ya da bayat atamalı) bir gün
     // kendiliğinden yüksek kalorili güne düşmesin.

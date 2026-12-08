@@ -197,6 +197,8 @@ export interface GoalProfile {
   id: string;
   name: string;
   nutrition: Nutrition;
+  energyMethod?: "nasem2023" | "weeklySplit";
+  exercisePolicy?: "included" | "add";
 }
 
 /** Hedef yapılandırması (v2) — Faz 8.

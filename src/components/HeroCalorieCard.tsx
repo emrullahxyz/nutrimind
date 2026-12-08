@@ -12,6 +12,7 @@ interface HeroCalorieCardProps {
   consumed: number;
   target: number;
   burnedKcal?: number;
+  addExerciseToTarget?: boolean;
   showRatio: boolean;
   onToggleRatio: () => void;
   onOpenExercise?: () => void;
@@ -21,12 +22,13 @@ export function HeroCalorieCard({
   consumed,
   target,
   burnedKcal = 0,
+  addExerciseToTarget = true,
   showRatio,
   onToggleRatio,
   onOpenExercise,
 }: HeroCalorieCardProps) {
   const { t } = useTranslation();
-  const adjustedTarget = target + burnedKcal;
+  const adjustedTarget = target + (addExerciseToTarget ? burnedKcal : 0);
   const state = ringState(consumed, adjustedTarget);
 
   const numAnim = { durationMs: 700, ease: easeOutExpo, round: "none" as const };
@@ -93,7 +95,7 @@ export function HeroCalorieCard({
 
       {burnedKcal > 0 && (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-protein/10 text-protein border border-protein/20 text-[10px] font-bold">
-          🔥 +{burnedKcal} {t("cards.burned")}
+          🔥 {addExerciseToTarget ? "+" : ""}{burnedKcal} {t("cards.burned")}
         </span>
       )}
     </div>

@@ -10,6 +10,7 @@ interface StatCardCarouselProps {
   total: Nutrition;
   goal: Nutrition;
   burnedKcal?: number;
+  addExerciseToTarget?: boolean;
   showRatio: boolean;
   onToggleRatio: () => void;
   onOpenExercise?: () => void;
@@ -19,6 +20,7 @@ export function StatCardCarousel({
   total,
   goal,
   burnedKcal = 0,
+  addExerciseToTarget,
   showRatio,
   onToggleRatio,
   onOpenExercise,
@@ -61,6 +63,7 @@ export function StatCardCarousel({
             consumed={total.kcal}
             target={goal.kcal}
             burnedKcal={burnedKcal}
+            addExerciseToTarget={addExerciseToTarget}
             showRatio={showRatio}
             onToggleRatio={onToggleRatio}
             onOpenExercise={onOpenExercise}

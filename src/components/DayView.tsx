@@ -25,7 +25,7 @@ import { useToast } from "./Toast";
 import { formatKcal, todayISO } from "../lib/format";
 import { useData } from "../lib/data";
 import { afterHistoryBackSettles } from "../lib/backStack";
-import { effectiveGoal } from "../lib/goals";
+import { effectiveProfile } from "../lib/goals";
 import { dayTotal, mealsOf, sumMeals, toPayload } from "../lib/days";
 import { parseTemplatesConfig, newTemplateId, templateItemsToPayload, templateList } from "../lib/templates";
 import type { MealTemplate } from "../lib/templates";
@@ -167,7 +167,8 @@ export function DayView({
   const { t } = useTranslation();
   const { goals, days, setDayMeals, config, updateConfig, aliases, offline, templateUsageIndex } = useData();
   const { showToast } = useToast();
-  const goal = effectiveGoal(goals, date);
+  const profile = effectiveProfile(goals, date);
+  const goal = profile.nutrition;
   const meals = mealsOf(days, date);
   const total = dayTotal(days, date);
   const hasData = meals.length > 0;
@@ -435,6 +436,7 @@ export function DayView({
         total={total}
         goal={goal}
         burnedKcal={burnedKcal}
+        addExerciseToTarget={profile.exercisePolicy !== "included"}
         showRatio={showRatio}
         onToggleRatio={toggleRatio}
         onOpenExercise={() => setShowExerciseModal(true)}

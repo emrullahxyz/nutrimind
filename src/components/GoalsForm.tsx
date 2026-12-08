@@ -8,19 +8,22 @@ import { weekdayShortList } from "../lib/format";
 import {
   applySuggestion,
   defaultProfile,
+  editGoalProfile,
   profileDisplayName,
   profileIcon,
   profileNameFieldValue,
   trainingDayCount,
+  weeklyExercisePolicy,
 } from "../lib/goals";
 import { NUTRIENTS } from "../lib/nutrients";
-import type { GoalConfig } from "../types";
+import type { GoalConfig, GoalProfile } from "../types";
 import { useTranslation } from "react-i18next";
 
 interface ProfileDraft {
   id: string;
   name: string;
   nutrition: NutritionDraft;
+  original?: GoalProfile;
 }
 
 /** Haftanın günleri Pazartesi'den başlar (kullanıcının okuduğu sıra), ama
@@ -34,7 +37,12 @@ function newProfileId(): string {
 }
 
 function toProfileDrafts(config: GoalConfig): ProfileDraft[] {
-  return config.profiles.map((p) => ({ id: p.id, name: p.name, nutrition: toDraft(p.nutrition) }));
+  return config.profiles.map((p) => ({
+    id: p.id,
+    name: p.name,
+    nutrition: toDraft(p.nutrition),
+    original: p,
+  }));
 }
 
 function profileErrorOf(
@@ -55,9 +63,11 @@ function profileErrorOf(
 export function GoalsForm({
   onClose,
   embedded = false,
+  onRecalculateGoal,
 }: {
   onClose: () => void;
   embedded?: boolean;
+  onRecalculateGoal?: (profile: GoalProfile) => void;
 }) {
   const { t } = useTranslation();
   const { goals, updateGoals } = useData();
@@ -76,20 +86,28 @@ export function GoalsForm({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [nameEdited, setNameEdited] = useState<Record<string, boolean>>({});
+  const [splitPolicy, setSplitPolicy] = useState<GoalProfile["exercisePolicy"]>();
+  const draftSnapshot = JSON.stringify([profiles, defaultId, weekday, overrides]);
+  const [initialSnapshot] = useState(draftSnapshot);
+  const dirty = draftSnapshot !== initialSnapshot;
 
   const selected = profiles.find((p) => p.id === selectedId) ?? profiles[0];
   const invalid = profiles.map((p) => profileErrorOf(p, t));
   const firstInvalid = invalid.findIndex((e) => e !== null);
   const canSave = firstInvalid === -1;
+  const savedSelected = goals.profiles.find((p) => p.id === selected.id);
+  const mixedPolicies = weeklyExercisePolicy(configOf()) === null;
 
   function configOf(): GoalConfig {
     return {
       version: 2,
-      profiles: profiles.map((p) => ({
-        id: p.id,
-        name: p.name.trim() || p.id,
-        nutrition: fromDraft(p.nutrition),
-      })),
+      profiles: profiles.map((p) => {
+        const name = p.name.trim() || p.id;
+        const nutrition = fromDraft(p.nutrition);
+        return p.original
+          ? editGoalProfile(p.original, name, nutrition)
+          : { id: p.id, name, nutrition, exercisePolicy: "add" };
+      }),
       defaultProfileId: profiles.some((p) => p.id === defaultId) ? defaultId : profiles[0].id,
       weekday,
       overrides,
@@ -143,10 +161,13 @@ export function GoalsForm({
   }
 
   function applySuggested() {
-    const next = applySuggestion(configOf(), trainingDays);
+    if (mixedPolicies && !splitPolicy) return;
+    const next = applySuggestion(configOf(), trainingDays, splitPolicy);
+    setSplitPolicy(undefined);
     setProfiles(toProfileDrafts(next));
     setDefaultId(next.defaultProfileId);
     setWeekday(next.weekday);
+    setOverrides(next.overrides);
     setSelectedId(next.profiles[0].id);
     setErr(null);
   }
@@ -157,7 +178,7 @@ export function GoalsForm({
   }
 
   async function save() {
-    if (!canSave) return;
+    if (!canSave || saving) return;
     setSaving(true);
     setErr(null);
     try {
@@ -246,6 +267,19 @@ export function GoalsForm({
           <Target className="w-4 h-4 text-amber-400" />
           <h4 className="text-sm font-bold text-white">{t("goals.nutritionGoals")}</h4>
         </div>
+        {onRecalculateGoal && (
+          <div className="flex flex-col gap-1">
+            <button
+              type="button"
+              disabled={dirty || saving || !savedSelected}
+              onClick={() => savedSelected && onRecalculateGoal(savedSelected)}
+              className="self-start rounded-full border border-amber-400/40 bg-amber-400/10 px-4 py-2 text-xs font-bold text-amber-300 hover:bg-amber-400/20 disabled:opacity-40"
+            >
+              {t("goals.recalculate")}
+            </button>
+            {dirty && <p className="text-xs text-white/60">{t("goals.saveBeforeRecalculate")}</p>}
+          </div>
+        )}
         <NutritionFields
           draft={selected.nutrition}
           onChange={(nutrition) => patchSelected({ nutrition })}
@@ -322,10 +356,34 @@ export function GoalsForm({
           ))}
         </div>
 
+        {mixedPolicies && (
+          <fieldset className="flex flex-col gap-2 text-xs text-white/80">
+            <legend className="mb-2 font-semibold">{t("goals.splitPolicyPrompt")}</legend>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="split-exercise-policy"
+                checked={splitPolicy === "included"}
+                onChange={() => setSplitPolicy("included")}
+              />
+              {t("goals.exerciseIncluded")}
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="split-exercise-policy"
+                checked={splitPolicy === "add"}
+                onChange={() => setSplitPolicy("add")}
+              />
+              {t("goals.exerciseAdd")}
+            </label>
+          </fieldset>
+        )}
         <button
           type="button"
           onClick={applySuggested}
-          className="w-full py-3 rounded-full bg-amber-400 text-black font-extrabold text-xs hover:bg-amber-300 transition shadow-md active:scale-[0.98] flex items-center justify-center gap-1.5"
+          disabled={mixedPolicies && !splitPolicy}
+          className="w-full py-3 rounded-full bg-amber-400 text-black font-extrabold text-xs hover:bg-amber-300 transition shadow-md active:scale-[0.98] disabled:opacity-40 flex items-center justify-center gap-1.5"
         >
           <Award className="w-4 h-4" /> {t("goals.applySuggested")}
         </button>

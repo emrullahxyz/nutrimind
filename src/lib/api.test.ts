@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDays, parseSources } from "./api";
+import { parseDays, parseGoals, parseSources } from "./api";
 import { defaultUnitForAlias } from "./nutrition";
 
 describe("parseDays", () => {
@@ -119,5 +119,32 @@ describe("parseSources", () => {
 
   it("alias defaultUnit değeri mevcut modelde güvenle kullanılabilir", () => {
     expect(defaultUnitForAlias({ defaultUnit: "adet", units: [{ name: "adet", grams: 50 }] }).name).toBe("adet");
+  });
+});
+
+describe("goal profile metadata", () => {
+  it.each([
+    [{ energyMethod: "nasem2023", exercisePolicy: "included" }, { energyMethod: "nasem2023", exercisePolicy: "included" }],
+    [{ energyMethod: "weeklySplit", exercisePolicy: "unknown" }, { energyMethod: "weeklySplit" }],
+    [{ energyMethod: "unknown", exercisePolicy: "add" }, { exercisePolicy: "add" }],
+    [{}, {}],
+    [{ energyMethod: "unknown", exercisePolicy: false }, {}],
+  ])("parses recognized fields independently (%j)", (input, expected) => {
+    const { profiles } = parseGoals(JSON.parse(JSON.stringify({
+      version: 2,
+      profiles: [{ id: "p", name: "Profile", nutrition: { kcal: 2200 }, ...input }],
+    })));
+    expect(profiles).toStrictEqual([{
+      ...parseGoals({ kcal: 2200 }).profiles[0],
+      id: "p",
+      name: "Profile",
+      ...expected,
+    }]);
+  });
+
+  it("keeps legacy goals without inferred metadata", () => {
+    const profile = parseGoals({ kcal: 2200 }).profiles[0];
+    expect(profile).not.toHaveProperty("energyMethod");
+    expect(profile).not.toHaveProperty("exercisePolicy");
   });
 });

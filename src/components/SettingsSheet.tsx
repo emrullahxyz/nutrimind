@@ -37,6 +37,8 @@ import { WaterSettings } from "./WaterSettings";
 import { ExerciseSettings } from "./ExerciseSettings";
 import { WeightSettings } from "./WeightSettings";
 import { useData } from "../lib/data";
+import { readStringPref, writeStringPref } from "../lib/prefs";
+import type { GoalProfile } from "../types";
 import { formatNumber, todayISO } from "../lib/format";
 import {
   latestEntry,
@@ -160,6 +162,7 @@ export function SettingsSheet({
   initialSubView = null,
   onReplayGuide,
   onExitExerciseLibrary,
+  onRecalculateGoal,
 }: {
   onClose: () => void;
   embedded?: boolean;
@@ -174,6 +177,7 @@ export function SettingsSheet({
    *  o zaman çıkış Ayarlar'da KALMAZ, egzersiz modalına döner. Verilmezse
    *  normal `goBack`/`onClose` davranışı korunur (su/takviye dişlileri vb.). */
   onExitExerciseLibrary?: () => void;
+  onRecalculateGoal?: (profile: GoalProfile) => void;
 }) {
   const [subView, setSubView] = useState<SubView>(null);
 
@@ -301,27 +305,27 @@ export function SettingsSheet({
    *  satır kilosuz). Sabit `"78"` varsayılanı kaldırıldı. */
   const heroWeightKg = latestEntry(weightEntries)?.kg ?? bodyStats.weightKg;
   const [userName, setUserName] = useState(
-    () => profile?.name || localStorage.getItem("nutrimind_username") || user?.name || "",
+    () => profile?.name || readStringPref("nutrimind_username", "") || user?.name || "",
   );
   const [userAge, setUserAge] = useState(() =>
-    profile?.age != null ? String(profile.age) : localStorage.getItem("nutrimind_userage") || "",
+    profile?.age != null ? String(profile.age) : readStringPref("nutrimind_userage", ""),
   );
   const [userWeight, setUserWeight] = useState(() =>
     profile?.weightKg != null
       ? String(profile.weightKg)
-      : localStorage.getItem("nutrimind_userweight") || "",
+      : readStringPref("nutrimind_userweight", ""),
   );
   const [userHeight, setUserHeight] = useState(() =>
     profile?.heightCm != null
       ? String(profile.heightCm)
-      : localStorage.getItem("nutrimind_userheight") || "",
+      : readStringPref("nutrimind_userheight", ""),
   );
   /** Hedef kilo — sihirbazın 2. adımında sorulan alan; v0.30.1'e kadar hiçbir
    *  yerde OKUNMUYORDU ve Ayarlar'da sahte bir `"75 kg"` metni gösteriliyordu. */
   const [userTarget, setUserTarget] = useState(() =>
     profile?.targetWeightKg != null
       ? String(profile.targetWeightKg)
-      : localStorage.getItem("nutrimind_usertarget") || "",
+      : readStringPref("nutrimind_usertarget", ""),
   );
   const [savedProfileMsg, setSavedProfileMsg] = useState(false);
   /** Kilo alanı BU oturumda düzenlendi mi — `profileWeightEntries` buna bakar:
@@ -341,7 +345,7 @@ export function SettingsSheet({
   // kalıntısı yeni kullanıcıya taşınmasın. İlk açılışta sahip yoksa da sıfırla.
   useEffect(() => {
     if (!user) return;
-    const owner = localStorage.getItem("nutrimind_profile_owner");
+    const owner = readStringPref("nutrimind_profile_owner", "");
     if (owner === user.id) return;
     [
       "nutrimind_username",
@@ -349,8 +353,8 @@ export function SettingsSheet({
       "nutrimind_userweight",
       "nutrimind_userheight",
       "nutrimind_usertarget",
-    ].forEach((k) => localStorage.removeItem(k));
-    localStorage.setItem("nutrimind_profile_owner", user.id);
+    ].forEach((k) => writeStringPref(k, ""));
+    writeStringPref("nutrimind_profile_owner", user.id);
     const name = profile?.name || user?.name || "";
     setUserName(name);
     setUserAge(profile?.age != null ? String(profile.age) : "");
@@ -358,7 +362,7 @@ export function SettingsSheet({
     setUserHeight(profile?.heightCm != null ? String(profile.heightCm) : "");
     setUserTarget(profile?.targetWeightKg != null ? String(profile.targetWeightKg) : "");
     setWeightEdited(false);
-    if (name) localStorage.setItem("nutrimind_username", name);
+    if (name) writeStringPref("nutrimind_username", name);
   }, [user]);
 
   /**
@@ -375,11 +379,11 @@ export function SettingsSheet({
     if (savingProfile) return;
     setSavingProfile(true);
     try {
-      localStorage.setItem("nutrimind_username", userName);
-      localStorage.setItem("nutrimind_userage", userAge);
-      localStorage.setItem("nutrimind_userweight", userWeight);
-      localStorage.setItem("nutrimind_userheight", userHeight);
-      localStorage.setItem("nutrimind_usertarget", userTarget);
+      writeStringPref("nutrimind_username", userName);
+      writeStringPref("nutrimind_userage", userAge);
+      writeStringPref("nutrimind_userweight", userWeight);
+      writeStringPref("nutrimind_userheight", userHeight);
+      writeStringPref("nutrimind_usertarget", userTarget);
 
       const ageNum = parseFloat(userAge);
       const weightNum = parseFloat(userWeight);
@@ -395,6 +399,15 @@ export function SettingsSheet({
       if (Number.isFinite(weightNum) && weightNum > 0) profileUpdate.weightKg = weightNum;
       if (Number.isFinite(heightNum) && heightNum > 0) profileUpdate.heightCm = heightNum;
       if (Number.isFinite(targetNum) && targetNum > 0) profileUpdate.targetWeightKg = targetNum;
+
+      if (
+        profileUpdate.age !== profile?.age ||
+        profileUpdate.heightCm !== profile?.heightCm ||
+        profileUpdate.weightKg !== profile?.weightKg
+      ) {
+        delete profileUpdate.bmr;
+        delete profileUpdate.tdee;
+      }
 
       await dataCtx.updateConfig("profile", profileUpdate);
       // `profileWeightEntries` değişmeyen girdide AYNI referansı döndürür:
@@ -761,7 +774,9 @@ export function SettingsSheet({
           </div>
 
           {/* 1. HEDEFLER */}
-          {subView === "goals" && <GoalsForm onClose={goBack} embedded />}
+          {subView === "goals" && (
+            <GoalsForm onClose={goBack} onRecalculateGoal={onRecalculateGoal} embedded />
+          )}
 
           {/* 2. TAKVİYELER */}
           {subView === "supplements" && <SupplementSettings />}

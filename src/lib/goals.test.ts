@@ -14,6 +14,8 @@ import {
   REST_PROFILE_ID,
   TRAINING_PROFILE_ID,
   applySuggestion,
+  editGoalProfile,
+  weeklyExercisePolicy,
   effectiveGoal,
   effectiveProfile,
   hasOverride,
@@ -461,5 +463,46 @@ describe("profil adı gösterimi (dil-nötr veri, dile bağlı görünüm)", () 
     expect(profileNameFieldValue({ id: DEFAULT_PROFILE_ID, name: "Yarışma" }, t, true)).toBe(
       "Yarışma",
     );
+  });
+});
+
+describe("goal metadata through editing and scheduling", () => {
+  const base = parseGoals(V1_GOAL);
+  const included = {
+    ...base.profiles[0],
+    energyMethod: "nasem2023" as const,
+    exercisePolicy: "included" as const,
+  };
+
+  it("preserves metadata in name and fiber edits, clearing the method for manual kcal edits", () => {
+    const updated = editGoalProfile(included, "Updated", { ...included.nutrition, fiber: 20 });
+    expect(updated).toMatchObject({
+      name: "Updated",
+      nutrition: { fiber: 20 },
+      energyMethod: "nasem2023",
+      exercisePolicy: "included",
+    });
+    const manual = editGoalProfile(updated, "Updated", { ...updated.nutrition, kcal: 2200 });
+    expect(manual).not.toHaveProperty("energyMethod");
+    expect(manual.exercisePolicy).toBe("included");
+  });
+
+  it("carries the weekly policy to both generated profiles", () => {
+    const split = applySuggestion({ ...base, profiles: [included] }, 4);
+    for (const profile of split.profiles) {
+      expect(profile).toMatchObject({ energyMethod: "weeklySplit", exercisePolicy: "included" });
+    }
+  });
+
+  it("uses only the weekly sources, requires a mixed-policy choice, and respects date overrides", () => {
+    const manual = { ...base.profiles[0], id: "manual" };
+    const source = { ...base, profiles: [included, manual], overrides: { "2026-12-07": manual.id } };
+    expect(weeklyExercisePolicy(source)).toBe("included");
+    expect(effectiveProfile(source, "2026-12-07").exercisePolicy ?? "add").toBe("add");
+    const mixed = { ...source, weekday: { 1: manual.id } };
+    expect(weeklyExercisePolicy(mixed)).toBeNull();
+    expect(() => applySuggestion(mixed, 4)).toThrow();
+    expect(applySuggestion(mixed, 4, "add").profiles.every((p) => p.exercisePolicy === "add")).toBe(true);
+    expect(applySuggestion(mixed, 4, "included").profiles.every((p) => p.exercisePolicy === "included")).toBe(true);
   });
 });
