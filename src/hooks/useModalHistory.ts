@@ -29,6 +29,8 @@ export interface UseModalHistoryOptions {
   active: boolean;
   /** Geri tuşu/kaydırma/X/backdrop/Escape — HEPSİ buraya düşer. */
   onClose: () => void;
+  /** Keep the modal and its history entry while an operation is pending. */
+  canClose?: () => boolean;
 }
 
 export interface UseModalHistoryResult {
@@ -44,12 +46,18 @@ export interface UseModalHistoryResult {
 // ref'ler + window dinleyici kablosu olan ince bir adaptördür. Sınıf böylece
 // her modal açılış yolunun geçmiş bütünlüğü sahte bir history ile GERÇEK kod
 // üzerinden test edilebilir (bkz. backStackLifecycle.test.ts).
-export function useModalHistory({ active, onClose }: UseModalHistoryOptions): UseModalHistoryResult {
+export function useModalHistory({
+  active,
+  onClose,
+  canClose,
+}: UseModalHistoryOptions): UseModalHistoryResult {
   const ctlRef = useRef<ModalHistoryController | null>(null);
   const onCloseRef = useRef(onClose);
+  const canCloseRef = useRef(canClose);
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    canCloseRef.current = canClose;
+  }, [onClose, canClose]);
 
   useEffect(() => {
     if (!active) return;
@@ -62,6 +70,10 @@ export function useModalHistory({ active, onClose }: UseModalHistoryOptions): Us
       // çağrılır (kapatma kararı controller'da: çocuk popu isPopped'u
       // değiştirmez — bkz. ModalHistoryController.onPopState).
       if (ctl.onPopState(window.history.state, e)) {
+        if (canCloseRef.current?.() === false) {
+          if (ctl.isPopped) ctl.open((state) => window.history.pushState(state, ""));
+          return;
+        }
         onCloseRef.current();
       }
     };
@@ -78,6 +90,7 @@ export function useModalHistory({ active, onClose }: UseModalHistoryOptions): Us
   }, [active]);
 
   const requestClose = () => {
+    if (canCloseRef.current?.() === false) return;
     const ctl = ctlRef.current;
     if (ctl && ctl.needsBack(window.history.state)) {
       window.history.back();

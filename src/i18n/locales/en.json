@@ -744,75 +744,84 @@
     "sodium": "Sodium"
   },
   "onboarding": {
-    "saveAndStart": "Save my goals and start",
-    "title": "Profile & TDEE Setup Wizard",
-    "defaultUserName": "User",
-    "subtitle": "Soft Velvet Dark • Custom Nutrition Plan",
+    "saveGoals": "Save goals",
+    "title": "Daily goal calculator",
     "stepStatus": "Step {{step}} of {{total}}",
-    "step1Title": "Let's Get to Know You",
-    "step1Desc": "Your basic personal info for BMR and metabolism calculations.",
-    "nameLabel": "Your Full Name",
-    "namePlaceholder": "Your full name",
-    "genderLabel": "Gender Selection",
+    "step1Title": "About you",
+    "step1Desc": "The energy equation uses your age and one of the two sex categories below. You can also set goals manually.",
+    "nameLabel": "Your name",
+    "genderLabel": "Sex category for the calculation",
     "female": "Female",
     "male": "Male",
-    "ageLabel": "Your Age",
-    "agePlaceholder": "Your age",
-    "step2Title": "Your Body Measurements",
-    "step2Desc": "Your measurements to calculate your metabolism rate and calorie needs.",
-    "weightLabel": "Current Weight (kg)",
-    "weightPlaceholder": "Your weight (kg)",
-    "heightLabel": "Height (cm)",
-    "heightPlaceholder": "Your height (cm)",
-    "targetWeightLabel": "Target Weight (kg)",
-    "targetWeightPlaceholder": "Your target weight (kg)",
-    "step3Title": "Your Daily Activity Level",
-    "step3Desc": "Select your general daily movement.",
-    "step4Title": "Your Primary Goal",
-    "step4Desc": "Choose the calorie balance that fits your goal.",
-    "step5Badge": "Calculation Complete",
-    "step5Title": "Your Custom Nutrition Plan",
-    "step5Desc": "Recommended based on your BMR ({{bmr}} kcal) and TDEE ({{tdee}} kcal). You can customize the values if you want.",
-    "dailyKcal": "Daily Calorie Goal",
+    "ageLabel": "Age (19–120 years)",
+    "eligibility": "I am at least 19 and generally healthy. I am free of pregnancy, breastfeeding, unexplained weight changes, and a current or suspected eating disorder, and I am following no medical nutrition plan.",
+    "step2Title": "Your measurements",
+    "step2Desc": "Enter your current weight and height.",
+    "weightLabel": "Current weight (25–400 kg)",
+    "heightLabel": "Height (100–250 cm)",
+    "targetWeightLabel": "Target weight (25–400 kg)",
+    "step3Title": "Usual activity",
+    "step3Desc": "Think about a typical week, including work, commuting, housework and exercise.",
+    "step4Title": "Your weight goal",
+    "step4Desc": "Choose the direction for your daily energy target.",
+    "step5Title": "Review your goals",
+    "step5Desc": "The NASEM 2023 equation estimates your energy needs, including your usual activity. Review the estimate and adjust gradually based on your weight trend.",
+    "maintenanceKcal": "Estimated maintenance energy",
+    "dailyKcal": "Daily target",
     "protein": "Protein",
-    "carbs": "Carbs",
+    "carbs": "Carbohydrates",
     "fat": "Fat",
-    "dailyFiber": "Daily Fiber Goal",
+    "dailyFiber": "Fiber",
+    "adjustmentHint": "You can adjust the starting target by up to 15% above or below your maintenance estimate in the direction of your goal.",
+    "difference": "Difference from maintenance: {{kcal}} kcal/day",
+    "manualGoals": "Set goals manually",
+    "compareProfile": "Goal profile: {{name}}",
+    "currentValue": "Current",
+    "proposedValue": "Proposed",
+    "saveFailed": "Saving failed. Try again.",
+    "saveConflict": "Your saved goals or profile changed. Review the current values before saving again.",
+    "seedWeightFailed": "Your goals were saved. The starting weight could not be recorded.",
     "activity": {
-      "sedentary": {
-        "title": "Sedentary",
-        "desc": "Desk job or school, little/no exercise"
+      "inactive": {
+        "title": "Inactive",
+        "desc": "Mostly seated, with little walking or other physical activity."
       },
-      "light": {
-        "title": "Lightly Active",
-        "desc": "Light exercise or walking 1-3 days/week"
-      },
-      "moderate": {
-        "title": "Moderately Active",
-        "desc": "Regular training or moderate activity 3-5 days/week"
+      "low_active": {
+        "title": "Low active",
+        "desc": "Mostly seated, with some regular walking, active travel or light exercise."
       },
       "active": {
-        "title": "Very Active",
-        "desc": "Intense sport or physically demanding job 6-7 days/week"
+        "title": "Active",
+        "desc": "Regularly moving or on your feet, or doing moderate exercise most days."
       },
-      "extra_active": {
-        "title": "Extra Active / Athletic",
-        "desc": "Twice-daily intense training or professional athlete pace"
+      "very_active": {
+        "title": "Very active",
+        "desc": "Physically demanding work or sustained, vigorous exercise on most days."
       }
     },
     "goal": {
       "weight_loss": {
-        "title": "Lose Weight & Burn Fat",
-        "desc": "500 kcal deficit for safe, sustainable fat loss"
+        "title": "Lose weight",
+        "desc": "Start 10% below estimated maintenance."
       },
       "maintenance": {
-        "title": "Maintain & Stay Fit",
-        "desc": "Keep your current weight and stay balanced"
+        "title": "Maintain weight",
+        "desc": "Use the estimated maintenance energy."
       },
       "weight_gain": {
-        "title": "Gain Weight & Build Muscle",
-        "desc": "350 kcal surplus for muscle mass and volume"
+        "title": "Gain weight",
+        "desc": "Start 10% above estimated maintenance."
       }
+    },
+    "adjustment": {
+      "ineligible": "Use manual goals if you cannot confirm the eligibility criteria.",
+      "invalidInput": "Check the values and selections you entered.",
+      "energyOutOfScope": "The maintenance estimate is outside the calculator’s supported range. You can set your own goals.",
+      "weightDirection": "Enter a target weight in the direction of your selected goal.",
+      "bmiOutOfScope": "These measurements are outside the calculator’s eligibility limits. You can enter goals from a health professional manually.",
+      "kcalDirection": "Enter a daily target in the direction of your selected goal.",
+      "kcalRange": "Use a whole number above 1,200 kcal and within 15% of estimated maintenance.",
+      "macroInfeasible": "A macro distribution that meets the calculation criteria could not be found. You can adjust the daily target or set goals manually."
     },
     "stepCounter": "{{step}} / {{total}}"
   },

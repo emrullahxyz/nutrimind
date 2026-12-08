@@ -744,75 +744,84 @@
     "sodium": "Sód"
   },
   "onboarding": {
-    "saveAndStart": "Zapisz cele i zacznij",
-    "title": "Kreator Profilu i TDEE",
-    "defaultUserName": "Użytkownik",
-    "subtitle": "Soft Velvet Dark • Indywidualny Plan Żywieniowy",
+    "saveGoals": "Zapisz cele",
+    "title": "Kalkulator dziennego celu",
     "stepStatus": "Krok {{step}} z {{total}}",
-    "step1Title": "Poznajmy Cię",
-    "step1Desc": "Twoje podstawowe dane do obliczeń BMR i metabolizmu.",
-    "nameLabel": "Imię i Nazwisko",
-    "namePlaceholder": "Twoje imię i nazwisko",
-    "genderLabel": "Wybierz płeć",
+    "step1Title": "O Tobie",
+    "step1Desc": "Wzór na zapotrzebowanie energetyczne uwzględnia Twój wiek i jedną z dwóch poniższych kategorii płci. Cele możesz też ustawić ręcznie.",
+    "nameLabel": "Twoje imię",
+    "genderLabel": "Kategoria płci do obliczeń",
     "female": "Kobieta",
     "male": "Mężczyzna",
-    "ageLabel": "Twój wiek",
-    "agePlaceholder": "Twój wiek",
-    "step2Title": "Twoje wymiary ciała",
-    "step2Desc": "Twoje wymiary do obliczenia tempa metabolizmu i zapotrzebowania kalorycznego.",
-    "weightLabel": "Aktualna waga (kg)",
-    "weightPlaceholder": "Twoja waga (kg)",
-    "heightLabel": "Wzrost (cm)",
-    "heightPlaceholder": "Twój wzrost (cm)",
-    "targetWeightLabel": "Docelowa waga (kg)",
-    "targetWeightPlaceholder": "Twoja docelowa waga (kg)",
-    "step3Title": "Twój dzienny poziom aktywności",
-    "step3Desc": "Wybierz swoją ogólną codzienną aktywność.",
-    "step4Title": "Twój główny cel",
-    "step4Desc": "Wybierz bilans kaloryczny odpowiedni do Twojego celu.",
-    "step5Badge": "Obliczenia zakończone",
-    "step5Title": "Twój indywidualny plan żywieniowy",
-    "step5Desc": "Zalecane na podstawie Twojego BMR ({{bmr}} kcal) i TDEE ({{tdee}} kcal). Jeśli chcesz, możesz dostosować wartości.",
-    "dailyKcal": "Dzienny cel kaloryczny",
+    "ageLabel": "Wiek (19–120 lat)",
+    "eligibility": "Mam co najmniej 19 lat i jestem ogólnie zdrową osobą. Nie jestem w ciąży ani nie karmię piersią. Nie dotyczą mnie niewyjaśnione zmiany masy ciała, obecne lub podejrzewane zaburzenia odżywiania ani medyczny plan żywieniowy.",
+    "step2Title": "Twoje pomiary",
+    "step2Desc": "Wpisz aktualną masę ciała i wzrost.",
+    "weightLabel": "Aktualna masa ciała (25–400 kg)",
+    "heightLabel": "Wzrost (100–250 cm)",
+    "targetWeightLabel": "Docelowa masa ciała (25–400 kg)",
+    "step3Title": "Typowa aktywność",
+    "step3Desc": "Weź pod uwagę typowy tydzień, w tym pracę, dojazdy, obowiązki domowe i ćwiczenia.",
+    "step4Title": "Twój cel wagowy",
+    "step4Desc": "Wybierz kierunek zmiany dziennego celu energetycznego.",
+    "step5Title": "Sprawdź swoje cele",
+    "step5Desc": "Wzór NASEM z 2023 r. szacuje zapotrzebowanie energetyczne wraz z typową aktywnością. Sprawdź szacunek i stopniowo go dostosuj do trendu masy ciała.",
+    "maintenanceKcal": "Szacunkowa energia na utrzymanie wagi",
+    "dailyKcal": "Cel dzienny",
     "protein": "Białko",
-    "carbs": "Węgl.",
+    "carbs": "Węglowodany",
     "fat": "Tłuszcz",
-    "dailyFiber": "Dzienny cel błonnika",
+    "dailyFiber": "Błonnik",
+    "adjustmentHint": "Możesz zmienić początkowy cel o maksymalnie 15% względem szacunku na utrzymanie wagi, w wybranym kierunku.",
+    "difference": "Różnica względem utrzymania wagi: {{kcal}} kcal/dzień",
+    "manualGoals": "Ustaw cele ręcznie",
+    "compareProfile": "Profil celów: {{name}}",
+    "currentValue": "Obecnie",
+    "proposedValue": "Propozycja",
+    "saveFailed": "Zapis nie powiódł się. Spróbuj ponownie.",
+    "saveConflict": "Zapisane cele lub profil uległy zmianie. Przed ponownym zapisem sprawdź aktualne wartości.",
+    "seedWeightFailed": "Cele zostały zapisane. Zapis początkowej masy ciała nie powiódł się.",
     "activity": {
-      "sedentary": {
-        "title": "Siedzący",
-        "desc": "Praca biurowa lub szkoła, mało/brak ćwiczeń"
+      "inactive": {
+        "title": "Brak aktywności",
+        "desc": "Większość dnia spędzasz w pozycji siedzącej, a chodzisz lub ruszasz się rzadko."
       },
-      "light": {
-        "title": "Lekko aktywny",
-        "desc": "Lekkie ćwiczenia lub spacery 1-3 dni w tygodniu"
-      },
-      "moderate": {
-        "title": "Umiarkowanie aktywny",
-        "desc": "Regularne treningi lub umiarkowana aktywność 3-5 dni w tygodniu"
+      "low_active": {
+        "title": "Mała aktywność",
+        "desc": "Większość dnia spędzasz w pozycji siedzącej, z regularnymi spacerami, aktywnymi dojazdami lub lekkimi ćwiczeniami."
       },
       "active": {
-        "title": "Bardzo aktywny",
-        "desc": "Intensywny sport lub wymagająca fizycznie praca 6-7 dni w tygodniu"
+        "title": "Aktywny tryb życia",
+        "desc": "Regularnie jesteś w ruchu lub na nogach albo przez większość dni wykonujesz umiarkowane ćwiczenia."
       },
-      "extra_active": {
-        "title": "Ekstremalnie aktywny / atleta",
-        "desc": "Dwa intensywne treningi dziennie lub tempo profesjonalnego sportowca"
+      "very_active": {
+        "title": "Bardzo aktywny tryb życia",
+        "desc": "Masz pracę wymagającą dużego wysiłku fizycznego lub przez większość dni długo i intensywnie ćwiczysz."
       }
     },
     "goal": {
       "weight_loss": {
-        "title": "Schudnij i spal tłuszcz",
-        "desc": "Deficyt 500 kcal dla bezpiecznej i trwałej utraty tłuszczu"
+        "title": "Zmniejszenie masy ciała",
+        "desc": "Zacznij od 10% poniżej szacunku na utrzymanie wagi."
       },
       "maintenance": {
-        "title": "Utrzymaj wagę i formę",
-        "desc": "Utrzymaj obecną wagę i zachowaj równowagę"
+        "title": "Utrzymanie masy ciała",
+        "desc": "Użyj szacunkowej energii na utrzymanie wagi."
       },
       "weight_gain": {
-        "title": "Przybierz na wadze i zbuduj mięśnie",
-        "desc": "Nadwyżka 350 kcal dla masy mięśniowej i objętości"
+        "title": "Zwiększenie masy ciała",
+        "desc": "Zacznij od 10% powyżej szacunku na utrzymanie wagi."
       }
+    },
+    "adjustment": {
+      "ineligible": "Jeśli nie możesz potwierdzić kryteriów kwalifikacji, ustaw cele ręcznie.",
+      "invalidInput": "Sprawdź wpisane wartości i wybrane opcje.",
+      "energyOutOfScope": "Szacunek na utrzymanie wagi wykracza poza obsługiwany zakres. Cele możesz ustawić ręcznie.",
+      "weightDirection": "Wpisz docelową masę ciała zgodną z wybranym kierunkiem.",
+      "bmiOutOfScope": "Te pomiary wykraczają poza zakres kwalifikacji. Cele ustalone przez specjalistę możesz wpisać ręcznie.",
+      "kcalDirection": "Wpisz dzienny cel zgodny z wybranym kierunkiem.",
+      "kcalRange": "Wpisz liczbę całkowitą powyżej 1200 kcal i w granicach 15% szacunku na utrzymanie wagi.",
+      "macroInfeasible": "Nie udało się dobrać proporcji makroskładników zgodnych z kryteriami. Możesz zmienić dzienny cel lub ustawić cele ręcznie."
     },
     "stepCounter": "{{step}} / {{total}}"
   },

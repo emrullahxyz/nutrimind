@@ -744,75 +744,84 @@
     "sodium": "Sodyum"
   },
   "onboarding": {
-    "saveAndStart": "Hedeflerimi Kaydet ve Başla",
-    "title": "Profil & TDEE Kurulum Sihirbazı",
-    "defaultUserName": "Kullanıcı",
-    "subtitle": "Soft Velvet Dark • Özel Beslenme Planı",
+    "saveGoals": "Hedefleri kaydet",
+    "title": "Günlük hedef hesaplayıcı",
     "stepStatus": "Adım {{step}} / {{total}}",
-    "step1Title": "Seni Tanıyalım",
-    "step1Desc": "BMR ve metabolizma hesaplamaların için temel kişisel bilgilerin.",
-    "nameLabel": "Adın & Soyadın",
-    "namePlaceholder": "Adınız Soyadınız",
-    "genderLabel": "Cinsiyet Seçimi",
+    "step1Title": "Sizi tanıyalım",
+    "step1Desc": "Enerji denklemi yaşınızı ve aşağıdaki iki cinsiyet kategorisinden birini kullanır. Hedeflerinizi elle de belirleyebilirsiniz.",
+    "nameLabel": "Adınız",
+    "genderLabel": "Hesaplama için cinsiyet kategorisi",
     "female": "Kadın",
     "male": "Erkek",
-    "ageLabel": "Yaşın",
-    "agePlaceholder": "Yaşınız",
-    "step2Title": "Vücut Ölçülerin",
-    "step2Desc": "Metabolizma hızını ve kalori ihtiyacını hesaplamak için ölçülerin.",
-    "weightLabel": "Mevcut Kilon (kg)",
-    "weightPlaceholder": "Kilonuz (kg)",
-    "heightLabel": "Boyun (cm)",
-    "heightPlaceholder": "Boyunuz (cm)",
-    "targetWeightLabel": "Hedef Kilon (kg)",
-    "targetWeightPlaceholder": "Hedef kilonuz (kg)",
-    "step3Title": "Günlük Aktivite Düzeyin",
-    "step3Desc": "Gün içindeki genel hareketliliğini seç.",
-    "step4Title": "Temel Hedefin",
-    "step4Desc": "Hedefine uygun kalori dengesini seç.",
-    "step5Badge": "Hesaplama Tamamlandı",
-    "step5Title": "Sana Özel Beslenme Planı",
-    "step5Desc": "BMR ({{bmr}} kcal) ve TDEE ({{tdee}} kcal) değerlerine göre önerildi. İstersen değerleri özelleştirebilirsin.",
-    "dailyKcal": "Günlük Kalori Hedefi",
+    "ageLabel": "Yaş (19–120 yıl)",
+    "eligibility": "19 yaşını doldurdum ve genel olarak sağlıklıyım. Gebelik veya emzirme döneminde değilim, açıklanamayan kilo değişimim, mevcut veya şüphelenilen yeme bozukluğum yok ve tıbbi beslenme planı izlemiyorum.",
+    "step2Title": "Vücut ölçüleriniz",
+    "step2Desc": "Güncel kilonuzu ve boyunuzu girin.",
+    "weightLabel": "Güncel kilo (25–400 kg)",
+    "heightLabel": "Boy (100–250 cm)",
+    "targetWeightLabel": "Hedef kilo (25–400 kg)",
+    "step3Title": "Alışılmış aktivite",
+    "step3Desc": "Tipik bir haftada iş, ulaşım, ev işleri ve egzersiz dahil ne kadar hareket ettiğinizi düşünün.",
+    "step4Title": "Kilo hedefiniz",
+    "step4Desc": "Günlük enerji hedefinizin yönünü seçin.",
+    "step5Title": "Hedeflerinizi gözden geçirin",
+    "step5Desc": "NASEM 2023 denklemi alışılmış aktiviteniz dahil enerji ihtiyacınızı tahmin eder. Tahmini gözden geçirin ve kilo seyrinize göre kademeli ayarlayın.",
+    "maintenanceKcal": "Tahmini koruma enerjisi",
+    "dailyKcal": "Günlük hedef",
     "protein": "Protein",
-    "carbs": "Karb",
+    "carbs": "Karbonhidrat",
     "fat": "Yağ",
-    "dailyFiber": "Günlük Lif Hedefi",
+    "dailyFiber": "Lif",
+    "adjustmentHint": "Başlangıç hedefini, seçtiğiniz yönde koruma tahmininden en fazla %15 sapacak şekilde ayarlayabilirsiniz.",
+    "difference": "Koruma tahminine göre fark: {{kcal}} kcal/gün",
+    "manualGoals": "Hedefleri elle belirle",
+    "compareProfile": "Hedef profili: {{name}}",
+    "currentValue": "Mevcut",
+    "proposedValue": "Önerilen",
+    "saveFailed": "Kayıt başarısız oldu. Tekrar deneyin.",
+    "saveConflict": "Kayıtlı hedefleriniz veya profiliniz değişti. Tekrar kaydetmeden önce güncel değerleri gözden geçirin.",
+    "seedWeightFailed": "Hedefleriniz kaydedildi. Başlangıç tartısı kaydedilemedi.",
     "activity": {
-      "sedentary": {
-        "title": "Masa Başı / Hareketsiz",
-        "desc": "Masa başı iş veya okul, az/hiç egzersiz yok"
+      "inactive": {
+        "title": "Hareketsiz",
+        "desc": "Günün çoğu oturarak geçer ve yürüyüş ya da diğer fiziksel aktiviteler sınırlıdır."
       },
-      "light": {
-        "title": "Hafif Aktif",
-        "desc": "Haftada 1-3 gün hafif tempolu egzersiz veya yürüyüş"
-      },
-      "moderate": {
-        "title": "Orta Aktif",
-        "desc": "Haftada 3-5 gün düzenli antrenman veya orta fiziksel aktivite"
+      "low_active": {
+        "title": "Az aktif",
+        "desc": "Günün çoğu oturarak geçer. Düzenli yürüyüş, hareketli ulaşım veya hafif egzersiz de vardır."
       },
       "active": {
-        "title": "Çok Aktif",
-        "desc": "Haftada 6-7 gün ağır spor veya yüksek fiziksel tempolu iş"
+        "title": "Aktif",
+        "desc": "Düzenli olarak hareketli veya ayaktasınız ya da çoğu gün orta şiddette egzersiz yapıyorsunuz."
       },
-      "extra_active": {
-        "title": "Aşırı Aktif / Atletik",
-        "desc": "Günde 2 kez ağır antrenman veya profesyonel sporcu temposu"
+      "very_active": {
+        "title": "Çok aktif",
+        "desc": "Fiziksel olarak yoğun bir işiniz var ya da çoğu gün uzun süre yüksek şiddette egzersiz yapıyorsunuz."
       }
     },
     "goal": {
       "weight_loss": {
-        "title": "Kilo Ver & Yağ Yak",
-        "desc": "Güvenli ve kalıcı yağ yakımı için 500 kcal kalori açığı"
+        "title": "Kilo ver",
+        "desc": "Koruma tahmininin %10 altından başla."
       },
       "maintenance": {
-        "title": "Kilo Koru & Formda Kal",
-        "desc": "Mevcut kilonu korumak ve formunu dengelemek için"
+        "title": "Kilonu koru",
+        "desc": "Tahmini koruma enerjisini kullan."
       },
       "weight_gain": {
-        "title": "Kilo Al & Kas Yap",
-        "desc": "Kas kütlesi kazanımı ve hacimlenmek için 350 kcal fazlalık"
+        "title": "Kilo al",
+        "desc": "Koruma tahmininin %10 üstünden başla."
       }
+    },
+    "adjustment": {
+      "ineligible": "Uygunluk koşullarını onaylayamıyorsanız hedeflerinizi elle belirleyin.",
+      "invalidInput": "Girdiğiniz değerleri ve seçimleri kontrol edin.",
+      "energyOutOfScope": "Koruma tahmini hesaplayıcının desteklediği aralığın dışında. Hedeflerinizi elle belirleyebilirsiniz.",
+      "weightDirection": "Seçtiğiniz hedef yönüne uygun bir hedef kilo girin.",
+      "bmiOutOfScope": "Bu ölçüler hesaplayıcının uygunluk sınırlarının dışında. Bir sağlık uzmanından aldığınız hedefleri elle girebilirsiniz.",
+      "kcalDirection": "Seçtiğiniz yönde bir günlük hedef girin.",
+      "kcalRange": "1200 kcal üzerinde ve koruma tahmininden en fazla %15 sapan bir tam sayı girin.",
+      "macroInfeasible": "Hesaplama ölçütlerini karşılayan bir makro dağılımı bulunamadı. Günlük hedefi ayarlayabilir veya hedefleri elle belirleyebilirsiniz."
     },
     "stepCounter": "{{step}} / {{total}}"
   },
