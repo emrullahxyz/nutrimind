@@ -77,7 +77,7 @@ export function GoalsForm({
   const [profiles, setProfiles] = useState<ProfileDraft[]>(() => toProfileDrafts(goals));
   const [defaultId, setDefaultId] = useState<string>(() => defaultProfile(goals).id);
   const [weekday, setWeekday] = useState<Record<number, string>>(() => ({ ...goals.weekday }));
-  const [overrides] = useState<Record<string, string>>(() => ({ ...goals.overrides }));
+  const [overrides, setOverrides] = useState<Record<string, string>>(() => ({ ...goals.overrides }));
   const [selectedId, setSelectedId] = useState<string>(() => defaultProfile(goals).id);
   const [trainingDays, setTrainingDays] = useState<number>(() => {
     const n = trainingDayCount(goals);
@@ -88,8 +88,28 @@ export function GoalsForm({
   const [nameEdited, setNameEdited] = useState<Record<string, boolean>>({});
   const [splitPolicy, setSplitPolicy] = useState<GoalProfile["exercisePolicy"]>();
   const draftSnapshot = JSON.stringify([profiles, defaultId, weekday, overrides]);
-  const [initialSnapshot] = useState(draftSnapshot);
+  const [initialSnapshot, setInitialSnapshot] = useState(draftSnapshot);
   const dirty = draftSnapshot !== initialSnapshot;
+
+  // The calculator can update goals while this form is still mounted underneath it.
+  if (!dirty && !saving) {
+    const savedProfiles = toProfileDrafts(goals);
+    const savedDefaultId = defaultProfile(goals).id;
+    const savedSnapshot = JSON.stringify([savedProfiles, savedDefaultId, goals.weekday, goals.overrides]);
+    if (savedSnapshot !== initialSnapshot) {
+      setInitialSnapshot(savedSnapshot);
+      setProfiles(savedProfiles);
+      setDefaultId(savedDefaultId);
+      setWeekday(goals.weekday);
+      setOverrides(goals.overrides);
+      setNameEdited({});
+      setSplitPolicy(undefined);
+      setTrainingDays(trainingDayCount(goals) || 4);
+      if (!savedProfiles.some((profile) => profile.id === selectedId)) {
+        setSelectedId(savedDefaultId);
+      }
+    }
+  }
 
   const selected = profiles.find((p) => p.id === selectedId) ?? profiles[0];
   const invalid = profiles.map((p) => profileErrorOf(p, t));
