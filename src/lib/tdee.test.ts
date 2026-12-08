@@ -209,6 +209,30 @@ describe("validateGoalAdjustment", () => {
     expect(validateGoalAdjustment(loss)).toEqual({ ok: true, kcal: 1800 });
   });
 
+  it("accepts exact decimal BMI boundaries at 160 cm", () => {
+    expect(
+      validateGoalAdjustment({ ...loss, heightCm: 160, currentKg: 64, targetKg: 47.36 }),
+    ).toEqual({ ok: true, kcal: 1800 });
+    expect(
+      validateGoalAdjustment({ ...gain, heightCm: 160, currentKg: 47.36, targetKg: 50 }),
+    ).toEqual({ ok: true, kcal: 2826 });
+  });
+
+  it.each([{ currentKg: 64 - 2 ** -47 }, { targetKg: 47.36 - 2 ** -47 }])(
+    "rejects a weight immediately below an exact decimal BMI boundary %j",
+    (change) => {
+      expect(
+        validateGoalAdjustment({
+          ...loss,
+          heightCm: 160,
+          currentKg: 64,
+          targetKg: 47.36,
+          ...change,
+        }),
+      ).toEqual({ ok: false, reason: "bmiOutOfScope" });
+    },
+  );
+
   it.each([{ currentKg: 99.96 }, { targetKg: 73.96 }])(
     "rejects loss outside BMI limits %j",
     (change) => {

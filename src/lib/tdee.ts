@@ -106,9 +106,11 @@ export function validateGoalAdjustment({
     return { ok: false, reason: "kcalRange" };
   }
 
-  const heightSquared = (heightCm / 100) ** 2;
-  const currentBmi = currentKg / heightSquared;
-  if (currentBmi < 18.5) return { ok: false, reason: "bmiOutOfScope" };
+  // Compare the equivalent weights in kg, converting square cm at the end.
+  // Converting height to metres before squaring can round exact BMI cutoffs down.
+  const heightSquaredCm = heightCm ** 2;
+  const minHealthyKg = (18.5 * heightSquaredCm) / 10_000;
+  if (currentKg < minHealthyKg) return { ok: false, reason: "bmiOutOfScope" };
   if (mode === "maintenance") return { ok: true, kcal: maintenanceKcal };
 
   if (targetKg === undefined) return { ok: false, reason: "invalidInput" };
@@ -117,7 +119,8 @@ export function validateGoalAdjustment({
   if ((targetKg - currentKg) * direction <= 0) {
     return { ok: false, reason: "weightDirection" };
   }
-  if (losing && (currentBmi < 25 || targetKg / heightSquared < 18.5)) {
+  const minLossKg = (25 * heightSquaredCm) / 10_000;
+  if (losing && (currentKg < minLossKg || targetKg < minHealthyKg)) {
     return { ok: false, reason: "bmiOutOfScope" };
   }
   const kcal =
