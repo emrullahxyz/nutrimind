@@ -36,12 +36,14 @@ import { useTranslation } from "react-i18next";
 /** Yazma aksiyonları — online'da "API çağır → veriyi yeniden çek", offline'da
  *  "kuyruğa al → projeksiyonu güncelle" desenini izler. */
 export interface Actions {
+  /** Refresh and return the validated server state to multi-step callers. */
+  refreshData: () => Promise<AppData>;
   refresh: () => Promise<void>;
   /** Günün tüm öğünlerini değiştirir; dizi boşsa günü siler. */
   setDayMeals: (date: string, meals: MealPayload[]) => Promise<void>;
   /** Hedef yapılandırmasının TAMAMINI değiştirir (profiller + haftalık şablon +
    *  günlük istisnalar) — gün yazımıyla aynı "tümünü değiştir" deseni. */
-  updateGoals: (goals: GoalConfig) => Promise<void>;
+  updateGoals: (goals: GoalConfig, retry?: "caller") => Promise<void>;
   /** Yazılan/güncellenen alias'ın id'sini DÖNER (Faz S3: ScanSheet aynı anda
    *  hem alias hem öğün yazdığında `MealSource.aliasId` için gerekli —
    *  backend id'yi biz istemeden üretiyor, geri dönmezse kaybolur).
@@ -50,14 +52,15 @@ export interface Actions {
   upsertAlias: (alias: AliasPayload) => Promise<string>;
   removeAlias: (id: string) => Promise<void>;
   /** Genel config anahtarı yazar (Faz 2a) — su/takviye/şablon fazları bunu kullanacak. */
-  updateConfig: (key: string, value: Record<string, unknown>) => Promise<void>;
+  updateConfig: (key: string, value: Record<string, unknown>, retry?: "caller") => Promise<void>;
 }
 
-type Ctx = AppData & Actions & {
-  usageIndex: UsageIndex;
-  templateUsageIndex: TemplateUsageIndex;
-  offline: boolean;
-};
+type Ctx = AppData &
+  Actions & {
+    usageIndex: UsageIndex;
+    templateUsageIndex: TemplateUsageIndex;
+    offline: boolean;
+  };
 
 const DataCtx = createContext<Ctx | null>(null);
 
@@ -80,7 +83,7 @@ function StaleFallback({
   refresh,
   onResolved,
 }: {
-  refresh: () => Promise<void>;
+  refresh: () => Promise<AppData>;
   onResolved: () => void;
 }) {
   const { t } = useTranslation();
@@ -139,6 +142,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     // kuyruk ayrı tutulur, karıştırılırsa offline açılışta çifte uygulanır).
     void putSnapshot(d);
     setOffline(false);
+    return d;
   }, []);
 
   // Online gelince: önce kuyruğu boşalt (sync), sonra veriyi tazele.
@@ -293,7 +297,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const actions = useMemo<Actions>(
     () => ({
-      refresh,
+      refresh: async () => {
+        await refresh();
+      },
+      refreshData: refresh,
       setDayMeals: (date, meals) =>
         offlineAware(
           async () => {
@@ -302,13 +309,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
           },
           (base) => (meals.length === 0 ? queueDeleteDay(base, date) : queueDay(base, date, meals)),
         ),
-      updateGoals: async (goals) => {
+      updateGoals: async (goals, retry) => {
         if (offline) throw new Error(t("offline.writeUnavailable"));
         await saveGoals(goals);
         try {
           await refresh();
         } catch {
-          setStale(true);
+          if (retry !== "caller") setStale(true);
           throw new Error(t("offline.refreshFailed"));
         }
       },
@@ -332,13 +339,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
           },
           (base) => queueDeleteAlias(base, id),
         ),
-      updateConfig: async (key, value) => {
+      updateConfig: async (key, value, retry) => {
         if (offline) throw new Error(t("offline.writeUnavailable"));
         await saveConfig(key, value);
         try {
           await refresh();
         } catch {
-          setStale(true);
+          if (retry !== "caller") setStale(true);
           throw new Error(t("offline.refreshFailed"));
         }
       },

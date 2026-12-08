@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Flame } from "lucide-react";
 import { DailyPage } from "./pages/DailyPage";
 import { HistoryPage } from "./pages/HistoryPage";
@@ -10,7 +10,7 @@ import { MealForm } from "./components/MealForm";
 import { ScanSheet } from "./components/ScanSheet";
 import { ExerciseModal } from "./components/ExerciseModal";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import type { AIParseItem } from "./types";
+import type { AIParseItem, GoalProfile } from "./types";
 import { todayISO } from "./lib/format";
 import { parseWeightConfig, seedEntry } from "./lib/weight";
 import { calculateStreak } from "./lib/streak";
@@ -23,8 +23,20 @@ import {
 import { AuthProvider, useAuth } from "./lib/auth";
 import { AuthScreen } from "./components/AuthScreen";
 import { OnboardingModal } from "./components/OnboardingModal";
-import { ToastProvider } from "./components/Toast";
-import type { UserProfileInput } from "./lib/tdee";
+import { ToastProvider, useToast } from "./components/Toast";
+import { fetchMe } from "./lib/authApi";
+import type { AppData } from "./lib/api";
+import { defaultProfile, profileById } from "./lib/goals";
+import {
+  canSaveSetupProfile,
+  createGoalSetup,
+  needsGoalSetup,
+  sameGoalSetupSubmission,
+  sameGoalSetupValues,
+  saveGoalSetup,
+} from "./lib/goalSetup";
+import type { GoalSetupIntent } from "./lib/goalSetup";
+import type { GoalSetupNutrition, GoalSetupProfileInput } from "./lib/goalSetupTypes";
 import { hasOpenOverlay } from "./lib/overlayLock";
 import { hasActiveSubView } from "./lib/subViewRegistry";
 import { ThemeProvider, useTheme } from "./lib/theme";
@@ -72,73 +84,190 @@ function MainContent() {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const lastBackPressRef = useRef<number>(0);
 
-  const { days, config, updateGoals, updateConfig } = useData();
+  const { days, goals, config, refreshData, updateGoals, updateConfig } = useData();
+  const { user, authDisabled } = useAuth();
+  const { showToast } = useToast();
   const { theme } = useTheme();
+  const accountId = authDisabled ? "local" : user?.id;
+  const profil = config.profile;
 
-  // --- Kayıt sihirbazı -------------------------------------------------------
-  // Tetik İKİ koşula bağlı, tek koşula değil: profil kurulmamış OLMASI yetmez,
-  // hesabın HİÇ verisi de olmamalı. Yalnızca profile bakılsaydı, 18 günlük
-  // geçmişi olan mevcut kullanıcının karşısına da çıkardı — sihirbaz yeni
-  // başlayan için, veri girmiş biri için değil.
-  const profil = config.profile as { hasCompletedOnboarding?: boolean } | undefined;
-  const sihirbazGerekli = profil?.hasCompletedOnboarding !== true && Object.keys(days).length === 0;
   const [sihirbazKapatildi, setSihirbazKapatildi] = useState(false);
-  const sihirbazAcik = sihirbazGerekli && !sihirbazKapatildi;
+  const [wizard, setWizard] = useState<{ initial: boolean; target?: GoalProfile } | null>(null);
+  const sihirbazAcik =
+    wizard !== null || (!sihirbazKapatildi && needsGoalSetup({ config, days, goals }));
+  const [profileAtOpen, setProfileAtOpen] = useState(profil ?? {});
+  const [profileConflict, setProfileConflict] = useState<Partial<GoalSetupProfileInput>>();
+  const [saveError, setSaveError] = useState<string>();
+  const pendingSetup = useRef<GoalSetupIntent>();
+  const setupBusy = useRef(false);
+  const mounted = useRef(false);
 
-  /** Sihirbazın hesapladığı hedefleri kaydeder.
-   *
-   *  ⚠️ Hedefler `updateGoals` ile yazılıyor, `updateConfig("goals", …)` ile
-   *  DEĞİL. Kurtarılan sürüm ikincisini kullanıyordu ve `goals`
-   *  `RESERVED_CONFIG_KEYS` içinde olduğu için `PUT /api/config/goals` 400
-   *  dönüyordu: kullanıcı 5 adımı dolduruyor, "Kaydet"e basıyor ve hedefler
-   *  HİÇ kaydedilmiyordu. Bu fazın asıl sebebi bu hatayı düzeltmek. */
-  /** Sihirbaz kendi kaydını yaptıysa true. Ref, çünkü hemen ardından çağrılan
-   *  `onClose`'un bunu GÖRMESİ gerekiyor; state güncellemesi o kadar hızlı
-   *  yansımaz. */
-  const sihirbazKaydettiRef = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      pendingSetup.current = undefined;
+    };
+  }, []);
 
-  async function sihirbaziTamamla(
-    profilVerisi: UserProfileInput & { bmr: number; tdee: number },
-    goalConfig: Parameters<typeof updateGoals>[0],
-  ) {
-    await updateGoals(goalConfig);
-    await updateConfig("profile", { ...profilVerisi, hasCompletedOnboarding: true });
-
-    // Sihirbazda girilen kilo, kilo geçmişinin BAŞLANGIÇ ölçümü olur.
-    // ⚠️ Öncesinde yalnızca profile yazılıyordu; kilo takibi (`config.weight`)
-    // boş kalıyordu ve Ayarlar > Kilo & Vücut Geçmişi "mevcut kilo" diye
-    // profildeki değeri gösteriyordu — geçmişin ilk noktası hiç oluşmuyordu.
-    // `seedEntry` o gün için kayıt varsa dokunmaz (gerçek ölçüm üstündür) ve bu
-    // yazma başarısız olsa bile kurulum TAMAMLANIR: bir ölçüm noktası için
-    // kullanıcıyı sihirbazda bırakmak orantısız olurdu.
-    try {
-      const entries = parseWeightConfig(config).entries;
-      const nextEntries = seedEntry(entries, todayISO(), profilVerisi.weightKg);
-      if (nextEntries !== entries) {
-        await updateConfig("weight", { entries: nextEntries });
-      }
-    } catch {
-      // yoksay — kurulum akışı devam eder
+  async function checkSetupAccount() {
+    const session = await fetchMe();
+    const currentAccount = session.authDisabled ? "local" : session.user?.id;
+    if (!accountId || currentAccount !== accountId || !mounted.current) {
+      pendingSetup.current = undefined;
+      throw new Error(t("onboarding.saveConflict"));
     }
-
-    sihirbazKaydettiRef.current = true;
+    return accountId;
   }
 
-  /** Kapatma da "tamamlandı" sayılır: aksi hâlde sihirbaz her açılışta geri
-   *  gelir ve kullanıcıyı sıkıştırır. Hedeflere DOKUNULMAZ. */
-  async function sihirbaziAtla() {
+  async function readSetupData() {
+    await checkSetupAccount();
+    const data = await refreshData();
+    await checkSetupAccount();
+    return data;
+  }
+
+  function closeWizard() {
+    pendingSetup.current = undefined;
     setSihirbazKapatildi(true);
-    // ⚠️ Sihirbaz kaydettiyse HİÇBİR ŞEY yazma. `handleFinish` kaydettikten
-    // hemen sonra `onClose`'u çağırıyor; buradaki yazma, kapanış anında elimizde
-    // olan BAYAT `profil` değerini kullanacağı için az önce kaydedilen tüm
-    // profili (yaş, boy, kilo, aktivite, BMR/TDEE) `{hasCompletedOnboarding}`
-    // ile EZİYORDU. Ölçülen bug buydu.
-    if (sihirbazKaydettiRef.current) return;
+    setWizard(null);
+    setProfileConflict(undefined);
+    setSaveError(undefined);
+  }
+
+  function showSetupConflict(
+    data: AppData,
+    initial: boolean,
+    goalId: string,
+    profileChanged: boolean,
+  ): never {
+    pendingSetup.current = undefined;
+    const target = profileById(data.goals, goalId) ?? defaultProfile(data.goals);
+    const message = t("onboarding.saveConflict");
+    setWizard({ initial, target });
+    const currentProfile = data.config.profile ?? {};
+    setProfileAtOpen(currentProfile);
+    if (profileChanged) setProfileConflict({ ...currentProfile } as Partial<GoalSetupProfileInput>);
+    setSaveError(message);
+    throw new Error(message);
+  }
+
+  async function sihirbaziTamamla(profile: GoalSetupProfileInput, nutrition: GoalSetupNutrition) {
+    if (setupBusy.current || !accountId) return;
+    setupBusy.current = true;
+    const active = wizard ?? { initial: true };
+    const previousIntent = pendingSetup.current;
+    setWizard(active);
+    setSaveError(undefined);
+
     try {
-      await updateConfig("profile", { ...(profil ?? {}), hasCompletedOnboarding: true });
-    } catch {
-      // Yazma başarısız olsa bile bu oturumda tekrar açılmasın.
+      const fresh = await readSetupData();
+      const selectedId = active.target?.id ?? fresh.goals.defaultProfileId;
+      const selected = profileById(fresh.goals, selectedId);
+      const intent =
+        previousIntent ??
+        createGoalSetup(fresh, accountId, selectedId, profile, nutrition, profileAtOpen);
+      const profileChanged = intent ? !canSaveSetupProfile(intent, fresh.config.profile) : false;
+      if (previousIntent) {
+        if (
+          previousIntent.accountId !== accountId ||
+          !sameGoalSetupSubmission(previousIntent, profile, nutrition)
+        ) {
+          showSetupConflict(fresh, active.initial, previousIntent.goalId, profileChanged);
+        }
+      } else if (
+        !selected ||
+        (active.target ? !sameGoalSetupValues(active.target, selected) : !needsGoalSetup(fresh))
+      ) {
+        showSetupConflict(fresh, active.initial, selectedId, profileChanged);
+      }
+
+      if (!intent) return showSetupConflict(fresh, active.initial, selectedId, profileChanged);
+      pendingSetup.current = intent;
+
+      // The write actions refetch, and the reads below verify each owned field.
+      // Keep the wizard mounted when a write succeeds but its refetch fails.
+      const result = await saveGoalSetup(
+        intent,
+        {
+          read: readSetupData,
+          goals: async (nextGoals) => {
+            await checkSetupAccount();
+            await updateGoals(nextGoals, "caller");
+          },
+          profile: async (nextProfile) => {
+            await checkSetupAccount();
+            await updateConfig("profile", nextProfile, "caller");
+          },
+        },
+        fresh,
+      );
+      if (!result.ok) {
+        return showSetupConflict(
+          result.data,
+          active.initial,
+          intent.goalId,
+          result.conflict === "profile" || !canSaveSetupProfile(intent, result.data.config.profile),
+        );
+      }
+      pendingSetup.current = undefined;
+
+      if (active.initial) {
+        try {
+          const freshWeight = await readSetupData();
+          const entries = parseWeightConfig(freshWeight.config).entries;
+          const nextEntries = seedEntry(entries, todayISO(), intent.nextProfile.weightKg);
+          if (nextEntries !== entries) {
+            await checkSetupAccount();
+            await updateConfig(
+              "weight",
+              { ...freshWeight.config.weight, entries: nextEntries },
+              "caller",
+            );
+          }
+        } catch {
+          if (mounted.current) showToast(t("onboarding.seedWeightFailed"), "error");
+        }
+      }
+      if (mounted.current) closeWizard();
+    } finally {
+      setupBusy.current = false;
     }
+  }
+
+  async function sihirbaziAtla() {
+    if (setupBusy.current) return;
+    const skipSetup = (wizard?.initial ?? true) && !wizard?.target && !pendingSetup.current;
+    closeWizard();
+    if (!skipSetup) return;
+    setupBusy.current = true;
+    try {
+      const fresh = await readSetupData();
+      if (needsGoalSetup(fresh)) {
+        await updateConfig(
+          "profile",
+          { ...fresh.config.profile, hasCompletedOnboarding: true },
+          "caller",
+        );
+      }
+    } catch {
+      // The skip remains in effect for this visit.
+    } finally {
+      setupBusy.current = false;
+    }
+  }
+
+  function openGoalCalculation(target: GoalProfile) {
+    if (setupBusy.current) return;
+    setSaveError(undefined);
+    setProfileAtOpen(profil ?? {});
+    setWizard({ initial: false, target });
+  }
+
+  function openManualGoals() {
+    if (setupBusy.current) return;
+    closeWizard();
+    if (tab !== "settings") openSettingsSubview("goals");
   }
   const streak = calculateStreak(days);
 
@@ -164,7 +293,7 @@ function MainContent() {
     // OTOMATİK olarak sıraya girer ve ağ turunu beklemez.
     hasCompletedOnboarding: profil?.hasCompletedOnboarding === true || sihirbazKapatildi,
     dayCount: Object.keys(days).length,
-    wizardOpen: sihirbazAcik,
+    wizardOpen: sihirbazAcik || tab !== "daily",
     dismissedThisSession: rehberBuOturumdaKapatildi,
     forceOpen: rehberZorla,
     changelogOpen,
@@ -209,7 +338,7 @@ function MainContent() {
   // Yeni?" popup'ı tur sırasını beklerken elle açılınca üst üste binerlerdi.
   const changelogShownOnceRef = useRef(false);
   useEffect(() => {
-    if (changelogShownOnceRef.current || sihirbazAcik || guideAcik) return;
+    if (changelogShownOnceRef.current || sihirbazAcik || guideAcik || tab !== "daily") return;
     const seen = parseSeen(readStringPref(CHANGELOG_SEEN_KEY, "[]"));
     if (
       unseenVersions(
@@ -220,7 +349,7 @@ function MainContent() {
       setChangelogOpen(true);
     }
     changelogShownOnceRef.current = true;
-  }, [sihirbazAcik, guideAcik]);
+  }, [sihirbazAcik, guideAcik, tab]);
 
   // Tab değiştirme sarmalayıcısı (Her sekme ana sekmedir, replaceState ile kök tutulur)
   const handleTabChange = (newTab: TabType) => {
@@ -245,7 +374,7 @@ function MainContent() {
    *  dişlisi). `SettingsSheet` hedef sekmede MOUNT olurken `initialSubView`'ı
    *  okuyup kendi geçmiş girdisini pushlar — yani burada ek bir geçmiş işi
    *  yapmak çift girdi üretirdi. */
-  const openSettingsSubview = (subView: "water" | "supplements" | "exercise") => {
+  const openSettingsSubview = (subView: "water" | "supplements" | "exercise" | "goals") => {
     setSettingsTarget(subView);
     handleTabChange("settings");
   };
@@ -426,6 +555,7 @@ function MainContent() {
             embedded
             resetKey={tabResetKey.settings}
             initialSubView={settingsTarget as any}
+            onRecalculateGoal={openGoalCalculation}
             /* Yalnız "+ Egzersiz ekle" yolundan gelindiyse (hedef "exercise")
                dönüş davranışı bağlanır: Geri/Bitti egzersiz modalına döndürür. */
             onExitExerciseLibrary={settingsTarget === "exercise" ? closeExerciseLibrary : undefined}
@@ -475,10 +605,15 @@ function MainContent() {
         onOpenExerciseSettings={() => openSettingsSubview("exercise")}
       />
 
-      {/* Yeni hesabın ilk açılışında: 5 adımlı profil + TDEE kurulumu. */}
       <OnboardingModal
         isOpen={sihirbazAcik}
         onClose={sihirbaziAtla}
+        onManual={openManualGoals}
+        initialName={user?.name ?? ""}
+        initialProfile={profileAtOpen as Partial<GoalSetupProfileInput>}
+        profileConflict={profileConflict}
+        targetProfile={wizard?.target}
+        saveError={saveError}
         onSaveProfileAndGoals={sihirbaziTamamla}
       />
 
@@ -544,6 +679,6 @@ export function App() {
  * oluyor, `data.tsx`'e hiç dokunmadık.
  */
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { status } = useAuth();
-  return status === "anon" ? <AuthScreen /> : <>{children}</>;
+  const { status, user } = useAuth();
+  return status === "anon" ? <AuthScreen /> : <Fragment key={user?.id}>{children}</Fragment>;
 }

@@ -14,6 +14,7 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useModalExit } from "../hooks/useModalExit";
 import { useModalHistory } from "../hooks/useModalHistory";
+import { profileDisplayName } from "../lib/goals";
 import type { GoalSetupNutrition, GoalSetupProfileInput } from "../lib/goalSetupTypes";
 import { estimateMaintenance, suggestMacros, validateGoalAdjustment } from "../lib/tdee";
 import type { GoalProfile } from "../types";
@@ -28,6 +29,7 @@ interface OnboardingModalProps {
   ) => Promise<void>;
   initialName?: string;
   initialProfile?: Partial<GoalSetupProfileInput>;
+  profileConflict?: Partial<GoalSetupProfileInput>;
   targetProfile?: GoalProfile;
   saveError?: string;
 }
@@ -92,6 +94,25 @@ const totalSteps = 5;
 const genders = ["female", "male"] as const;
 const activity = ["inactive", "low_active", "active", "very_active"] as const;
 const goalModes = ["weight_loss", "maintenance", "weight_gain"] as const;
+function draftFromProfile(
+  profile: Partial<GoalSetupProfileInput> | undefined,
+  initialName: string,
+): GoalDraft {
+  return {
+    name: typeof profile?.name === "string" && profile.name.trim() ? profile.name : initialName,
+    gender: profile?.gender && genders.includes(profile.gender) ? profile.gender : null,
+    age: profile?.age?.toString() ?? "",
+    weightKg: profile?.weightKg?.toString() ?? "",
+    heightCm: profile?.heightCm?.toString() ?? "",
+    targetWeightKg: profile?.targetWeightKg?.toString() ?? "",
+    pal: profile?.pal && activity.includes(profile.pal) ? profile.pal : null,
+    primaryGoal:
+      profile?.primaryGoal && goalModes.includes(profile.primaryGoal) ? profile.primaryGoal : null,
+    eligible: false,
+    customKcal: null,
+  };
+}
+
 const columns = [
   ["kcal", "onboarding.dailyKcal", "kcal"],
   ["protein", "onboarding.protein", "g"],
@@ -174,6 +195,7 @@ function GoalWizard({
   onSaveProfileAndGoals,
   initialName = "",
   initialProfile,
+  profileConflict,
   targetProfile,
   saveError,
 }: OnboardingModalProps) {
@@ -186,18 +208,14 @@ function GoalWizard({
   const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState<"ileri" | "geri">("ileri");
-  const [draft, setDraft] = useState<GoalDraft>(() => ({
-    name: initialProfile?.name ?? initialName,
-    gender: initialProfile?.gender ?? null,
-    age: initialProfile?.age?.toString() ?? "",
-    weightKg: initialProfile?.weightKg?.toString() ?? "",
-    heightCm: initialProfile?.heightCm?.toString() ?? "",
-    targetWeightKg: initialProfile?.targetWeightKg?.toString() ?? "",
-    pal: initialProfile?.pal ?? null,
-    primaryGoal: initialProfile?.primaryGoal ?? null,
-    eligible: false,
-    customKcal: null,
-  }));
+  const [draft, setDraft] = useState(() => draftFromProfile(initialProfile, initialName));
+
+  useEffect(() => {
+    if (!profileConflict) return;
+    setDraft(draftFromProfile(profileConflict, initialName));
+    setDirection("geri");
+    setStep(1);
+  }, [profileConflict, initialName]);
 
   const { requestClose } = useModalHistory({
     active: true,
@@ -339,6 +357,12 @@ function GoalWizard({
             <p className="text-sm text-ink-secondary">{description}</p>
           </div>
 
+          {saveError && (
+            <p role="alert" className="text-sm text-ink-secondary">
+              {saveError}
+            </p>
+          )}
+
           {step === 1 && (
             <div className="space-y-4 rounded-card border border-white/10 bg-calCard p-4 sm:p-5">
               <Field
@@ -476,7 +500,7 @@ function GoalWizard({
               )}
               {targetProfile && (
                 <h4 className="break-words text-sm font-extrabold">
-                  {t("onboarding.compareProfile", { name: targetProfile.name })}
+                  {t("onboarding.compareProfile", { name: profileDisplayName(targetProfile, t) })}
                 </h4>
               )}
               {(targetProfile || preview.ok) && (
@@ -518,9 +542,9 @@ function GoalWizard({
                   {t(`onboarding.adjustment.${preview.reason}`)}
                 </p>
               )}
-              {failed && (
+              {failed && !saveError && (
                 <p role="alert" className="text-sm text-ink-secondary">
-                  {saveError ?? t("onboarding.saveFailed")}
+                  {t("onboarding.saveFailed")}
                 </p>
               )}
             </div>
