@@ -13,7 +13,7 @@ export interface ChangeLogVersion {
 
 export const CHANGELOG: ChangeLogVersion[] = [
   {
-    version: "0.34.0",
+    version: "0.33.1",
     date: "2026-12-08",
     summary: {
       tr: "Ayarlar → Hedefler bölümünde günlük enerji ve makro hedeflerini yeniden hesaplayabilirsin.",
